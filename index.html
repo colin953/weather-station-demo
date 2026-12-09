@@ -60,7 +60,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-u
 .wx-rose-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px; margin-bottom: 10px; }
 .wx-rose { position: relative; min-height: 240px; }
 /* Rose period bar: right under the main rose on a phone, below both roses when they sit side by side. */
-#rose-period { grid-column: 1 / -1; }
+#rose-main, #rose-period { grid-column: 1 / -1; }
 @media (min-width: 600px) { #rose-period { order: 3; } }
 .wx-rose-nav { display: flex; align-items: center; gap: 8px; margin-top: 10px; background: #e1e4e8; border-radius: 8px; padding: 4px; }
 .wx-rose-when { flex: 1; text-align: center; font-size: 13px; }
@@ -204,17 +204,6 @@ details ul { margin: 10px 0 0; padding-left: 1.2em; color: var(--muted); line-he
           <option value="gust">Gust</option>
         </select>
       </label>
-      <label class="wx-field">Compare with
-        <select class="wx-select" id="cpreset" aria-label="Comparison range">
-          <option value="none">No comparison</option>
-          <option value="24h">Last 24 hours</option>
-          <option value="72h">Last 72 hours</option>
-          <option value="7d">Last 7 days</option>
-          <option value="season">Season to date</option>
-          <option value="obsprev">Previous obs. day</option>
-          <option value="custom">Custom range</option>
-        </select>
-      </label>
     </div>
     <div class="wx-roses">
       <div class="wx-card" id="rose-main">
@@ -241,26 +230,13 @@ details ul { margin: 10px 0 0; padding-left: 1.2em; color: var(--muted); line-he
           <button type="button" class="wx-arrow" data-rstep="1" aria-label="Next rose period">▶</button>
         </div>
       </div>
-      <div class="wx-card" id="rose-compare">
-        <div class="wx-rose-head">
-          <div>
-            <h3 class="wx-h3">Comparison range</h3>
-            <div class="wx-muted"><span data-v="ranges.cmp.from" data-fmt="time">—</span> to <span data-v="ranges.cmp.to" data-fmt="time">—</span>, calm <span data-v="roseStats.cmp" data-fmt="0">—</span> %</div>
-          </div>
-          <div class="wx-controls">
-            <label class="wx-field">Start<input type="datetime-local" class="wx-input wx-range-input" data-which="cmp" data-end="from" aria-label="Comparison range start"></label>
-            <label class="wx-field">End<input type="datetime-local" class="wx-input wx-range-input" data-which="cmp" data-end="to" aria-label="Comparison range end"></label>
-          </div>
-        </div>
-        <div class="wx-rose" data-rose="cmp"></div>
-      </div>
     </div>
     <div class="wx-legend" aria-label="Wind speed bands">
       <span><i class="wx-sw" data-i="0"></i>1–15 mph</span>
       <span><i class="wx-sw" data-i="1"></i>16–25 mph</span>
       <span><i class="wx-sw" data-i="2"></i>26–40 mph</span>
       <span><i class="wx-sw" data-i="3"></i>40+ mph</span>
-      <span>Each petal's length is the share of time the wind blew from that direction. Both roses use the same scale.</span>
+      <span>Each petal's length is the share of time the wind blew from that direction.</span>
     </div>
   </section>
 
@@ -426,7 +402,7 @@ const toImperial = (r) => ({ ...r, temp_c: cToF(r.temp_c), dew_point_c: cToF(r.d
 const FREEZE = 32;
 
 // ---------- State and calculations ----------
-const S = { raw: null, at: null, tableLimit: 300, params: { preset: '12h', from: '', to: '', cpreset: 'season', cfrom: '', cto: '', rosefield: 'avg', win_end: null } };
+const S = { raw: null, at: null, tableLimit: 300, params: { preset: '12h', from: '', to: '', cpreset: 'none', cfrom: '', cto: '', rosefield: 'avg', win_end: null } };
 const D = {};
 
 function compute() {
@@ -983,9 +959,7 @@ function render() {
   document.querySelectorAll('.wx-btn[data-preset]').forEach((b) => b.classList.toggle('is-active', b.dataset.preset === p.preset));
   document.querySelectorAll('.wx-btn[data-rlen]').forEach((b) => b.classList.toggle('is-active', (p.rlen || 'all') === b.dataset.rlen));
   document.querySelectorAll('.wx-arrow[data-rstep]').forEach((b) => { const w = D.rwindow; b.disabled = !w || (+b.dataset.rstep < 0 ? !w.prev : !w.next); });
-  const cp = document.getElementById('cpreset'); if (document.activeElement !== cp) cp.value = p.cpreset;
   const rf = document.getElementById('rosefield'); if (document.activeElement !== rf) rf.value = p.rosefield;
-  document.getElementById('rose-compare').hidden = p.cpreset === 'none';
   document.getElementById('stale').hidden = !(D.latest.age_min > 45);
   if (S.at) document.getElementById('updated').textContent = 'Sample data: a fixed set of readings up to ' + wx.fmt(window.__ANCHOR__, 'time') + ' local time.';
   const minT = D.readings.length ? D.readings[0].time_local.replace(' ', 'T') : '';
@@ -1024,7 +998,6 @@ document.querySelectorAll('.wx-arrow[data-rstep]').forEach((b) => b.addEventList
   const hours = w.rlen === 'obs' ? 24 : +w.rlen;
   setParams({ rwin: wx.fromMs(wx.toMs(w.start) + (+b.dataset.rstep) * hours * 3600e3) });
 }));
-document.getElementById('cpreset').addEventListener('change', (e) => setParams({ cpreset: e.target.value }));
 document.getElementById('rosefield').addEventListener('change', (e) => setParams({ rosefield: e.target.value }));
 document.querySelectorAll('.wx-sw').forEach((sw) => { sw.style.background = wx.BAND_COLORS[+sw.dataset.i]; });
 document.getElementById('more').addEventListener('click', () => { S.tableLimit += 300; drawTable(); });
