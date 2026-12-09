@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mountain Access Road Weather Station</title>
+<meta name="claude:search" content="Sample weather station dashboard for a mountain access road, with live-style tiles, wind roses, 12-hour charts and a readings table. Viewers pick time ranges, step through charts and wind-rose periods, and copy the readings as CSV. Clean cards on a light grey page with a teal header bar.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Mountain access road weather station: readings, charts and data.">
+<meta name="theme-color" content="#195e63">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Weather Station">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script src="d3.min.js"></script>
+<script src="data.js"></script>
+<style>
+.tc-bar { position: sticky; top: 0; z-index: 5; background: #195e63; color: #fff; padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; margin-bottom: 16px; }
+.tc-row { max-width: 1240px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+.tc-row img { width: 30px; height: 30px; border-radius: 7px; }
+.tc-name { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-weight: 600; font-size: 18px; }
+.tc-warn { color: #a15c00; }
+:root {
+  color-scheme: light;
+  --fg: #1f2328; --muted: #5f6670; --bg: #f5f6f8; --panel: #ffffff; --line: #e2e5e9;
+  --grid: #eceef1; --axis: #c3c9d0; --ref: #8b939c; --warn: #b45309;
+  --pop: #ffffff; --shadow: 0 4px 14px rgba(0,0,0,.12); --band: rgba(70,130,200,.08);
+  --accent: #1f2328; --accent-fg: #ffffff;
+  --c0: #2563eb; --c1: #0d9488; --c2: #a855f7;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 15px; line-height: 1.45; }
+.wx { max-width: 1180px; margin: 0 auto; padding: 24px 20px 48px; display: flex; flex-direction: column; gap: 28px; }
+.wx-title { font-weight: 600; font-size: 26px; letter-spacing: -.01em; margin: 0 0 6px; }
+.wx-lede { margin: 0; line-height: 1.55; }
+.wx-lede b, .wx-tile b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.wx-stale { color: var(--warn); }
+.wx-h2 { font-size: 19px; font-weight: 600; margin: 0 0 10px; }
+.wx-h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+.wx-muted { color: var(--muted); font-size: 13px; }
+.wx-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+.wx-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; }
+.wx-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.wx-btn { font: inherit; font-size: 13px; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+.wx-btn:hover { border-color: var(--muted); }
+.wx-btn.is-active { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.wx-field { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
+.wx-input, .wx-select { font: inherit; font-size: 13px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; }
+.wx-range-note { margin: 8px 0 0; }
+.wx-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+@media (min-width: 1000px) { .wx-card.wx-tile { padding-left: 14px; padding-right: 14px; } }
+.wx-tile .wx-big { font-weight: 300; font-size: 26px; white-space: nowrap; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.wx-tile .wx-label { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.wx-tile-wide { grid-column: span 2; }
+.wx-tile .wx-mid { font-weight: 300; font-size: 19px; white-space: nowrap; font-variant-numeric: tabular-nums; line-height: 1.35; }
+.wx-tbars, .wx-compass, .wx-onebar, .wx-baro { color: var(--fg); }
+.wx-tile .wx-sub { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.wx-roses { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.wx-rose-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px; margin-bottom: 10px; }
+.wx-rose { position: relative; min-height: 240px; }
+/* Rose period bar: right under the main rose on a phone, below both roses when they sit side by side. */
+#rose-period { grid-column: 1 / -1; }
+@media (min-width: 600px) { #rose-period { order: 3; } }
+.wx-rose-nav { display: flex; align-items: center; gap: 8px; margin-top: 10px; background: #e1e4e8; border-radius: 8px; padding: 4px; }
+.wx-rose-when { flex: 1; text-align: center; font-size: 13px; }
+.wx-rose-when b { font-weight: 600; }
+.wx-arrow { font: inherit; font-size: 12px; width: 30px; height: 26px; border: 0; border-radius: 4px; background: #2f74c0; color: #fff; cursor: pointer; flex: none; }
+.wx-arrow:disabled { opacity: 0.3; cursor: default; }
+.wx-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); margin-top: 10px; }
+.wx-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.wx-sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.wx-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 640px) { .wx-charts { grid-template-columns: minmax(0, 1fr); } .wx { padding: 16px 12px 40px; } }
+.wx-chart { position: relative; min-height: 200px; }
+.wx-chart svg, .wx-rose svg { display: block; overflow: visible; }
+.wx-chart text, .wx-rose text { fill: var(--muted); font-size: 12px; font-family: inherit; }
+.wx-chart .domain, .wx-chart .tick line { stroke: var(--axis); }
+.wx-chart .wx-grid line { stroke: var(--grid); }
+.wx-chart .wx-grid .domain { display: none; }
+.wx-tip { position: absolute; pointer-events: none; background: var(--pop); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 8px; padding: 6px 9px; font-size: 12px; color: var(--fg); white-space: nowrap; z-index: 2; font-variant-numeric: tabular-nums; }
+.wx-tip div + div { margin-top: 2px; }
+.wx-empty { display: flex; align-items: center; justify-content: center; min-height: 160px; color: var(--muted); font-size: 13px; text-align: center; }
+.wx-slider-card { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.wx-slider-card b { font-weight: 600; color: var(--fg); }
+.wx-slider { width: 100%; accent-color: var(--fg); cursor: pointer; }
+.wx-slider:disabled { cursor: default; opacity: .5; }
+.wx-slider-ends { display: flex; justify-content: space-between; }
+.wx-table-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.wx-scroll { overflow: auto; max-height: 560px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.wx-table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.wx-table th { position: sticky; top: 0; background: var(--panel); text-align: right; font-weight: 600; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.wx-table td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.wx-table th:first-child, .wx-table td:first-child, .wx-table .wx-l { text-align: left; }
+.wx-table td.wx-note { white-space: normal; min-width: 220px; color: var(--muted); }
+.wx-more { margin-top: 10px; }
+details summary { cursor: pointer; font-weight: 600; }
+details ul { margin: 10px 0 0; padding-left: 1.2em; color: var(--muted); line-height: 1.55; }
+.wx-loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--muted); font-size: 15px; z-index: 10; }
+.wx-updated { margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="tc-bar"><div class="tc-row"><span class="tc-name">Weather Station Dashboard</span></div></div>
+<div class="wx-loading" id="loading">Loading station data…</div>
+<div class="wx">
+  <header id="overview">
+    <h1 class="wx-title">Mountain Access Road Weather Station</h1>
+    <p class="wx-lede">Latest reading <b data-v="latest.time_local" data-fmt="time">—</b>: <b data-v="latest.temp_c" data-fmt="1">—</b> °F, humidity <b data-v="latest.rh_pct" data-fmt="0">—</b> %, wind <b data-v="latest.wind_avg_kmh" data-fmt="1">—</b> mph from the <b data-v="latest.dir_compass" data-fmt="text">—</b> with gusts of <b data-v="latest.wind_gust_kmh" data-fmt="1">—</b> mph.</p>
+    <p class="wx-lede wx-stale" id="stale" hidden>No new readings for <b data-v="latest.age_min" data-fmt="0">—</b> minutes. Check the logger and the station connection.</p>
+    <div class="wx-muted wx-updated" id="updated"></div>
+  </header>
+
+  <section id="obs-day">
+    <h2 class="wx-h2">Current observation day</h2>
+    <p class="wx-muted" style="margin: 0 0 10px">From <span data-v="obsday.start" data-fmt="time">—</span> to the latest reading. The observation day runs from 06:00 to 05:59 local time.</p>
+    <div class="wx-tiles">
+      <div class="wx-card wx-tile wx-tile-wide">
+        <div class="wx-label">Temperature: current and obs. day high/low</div>
+        <div class="wx-tbars" data-tbars="obsday"></div>
+      </div>
+      <div class="wx-card wx-tile">
+        <div class="wx-label">Current wind</div>
+        <div class="wx-compass" data-compass="1"></div>
+        <div class="wx-sub" style="text-align:center">From the <span data-v="latest.dir_compass" data-fmt="text">—</span>, gust <span data-v="latest.wind_gust_kmh" data-fmt="1">—</span> mph, <span data-v="latest.time_local" data-fmt="hm">—</span></div>
+      </div>
+      <div class="wx-card wx-tile">
+        <div class="wx-label">Peak gust</div>
+        <div class="wx-compass" data-gustcompass="obsday"></div>
+        <div class="wx-sub" style="text-align:center">From the <span data-v="obsday.gust_max_dir" data-fmt="text">—</span> at <span data-v="obsday.gust_max_time" data-fmt="hm">—</span></div>
+      </div>
+      <div class="wx-card wx-tile">
+        <div class="wx-label">Precipitation</div>
+        <div class="wx-onebar" data-onebar="obsday"></div>
+        <div class="wx-sub"><span data-v="obsday.readings" data-fmt="0">—</span> readings since 06:00</div>
+      </div>
+      <div class="wx-card wx-tile">
+        <div class="wx-label">Current relative humidity</div>
+        <div data-gauge="obsday"></div>
+        <div class="wx-sub" style="text-align:center">Since 06:00: <span data-v="obsday.rh_min" data-fmt="0">—</span> to <span data-v="obsday.rh_max" data-fmt="0">—</span> %, mean <span data-v="obsday.rh_mean" data-fmt="0">—</span> %</div>
+      </div>
+      <div class="wx-card wx-tile">
+        <div class="wx-label">Current pressure</div>
+        <div class="wx-baro" data-baro="obsday"></div>
+        <div class="wx-sub" style="text-align:center">Since 06:00: <span data-v="obsday.pressure_min" data-fmt="1">—</span> to <span data-v="obsday.pressure_max" data-fmt="1">—</span> mb</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="range" class="wx-card">
+    <div class="wx-controls">
+      <div class="wx-presets" role="group" aria-label="Time range">
+        <button type="button" class="wx-btn" data-preset="12h">12 hours</button>
+        <button type="button" class="wx-btn" data-preset="24h">24 hours</button>
+        <button type="button" class="wx-btn" data-preset="72h">72 hours</button>
+        <button type="button" class="wx-btn" data-preset="7d">7 days</button>
+        <button type="button" class="wx-btn" data-preset="season">Season to date</button>
+        <button type="button" class="wx-btn" data-preset="obsprev">Previous obs. day</button>
+      </div>
+      <label class="wx-field">Start<input type="datetime-local" class="wx-input wx-range-input" data-which="main" data-end="from" aria-label="Range start"></label>
+      <label class="wx-field">End<input type="datetime-local" class="wx-input wx-range-input" data-which="main" data-end="to" aria-label="Range end"></label>
+    </div>
+    <p class="wx-range-note wx-muted">Showing <span data-v="ranges.main.from" data-fmt="time">—</span> to <span data-v="ranges.main.to" data-fmt="time">—</span>: <span data-v="totals.readings" data-fmt="0">—</span> readings. The charts, wind rose, totals and table follow this range.</p>
+  </section>
+
+  <section id="totals" class="wx-tiles">
+    <div class="wx-card wx-tile wx-tile-wide">
+      <div class="wx-label">Range temperature: high, mean and low</div>
+      <div class="wx-tbars" data-tbars="totals"></div>
+    </div>
+    <div class="wx-card wx-tile">
+      <div class="wx-label">Range mean wind</div>
+      <div class="wx-compass" data-compass="totals"></div>
+      <div class="wx-sub" style="text-align:center">Prevailing from the <span data-v="totals.prevailing_dir" data-fmt="text">—</span></div>
+    </div>
+    <div class="wx-card wx-tile">
+      <div class="wx-label">Range peak gust</div>
+      <div class="wx-compass" data-gustcompass="totals"></div>
+      <div class="wx-sub" style="text-align:center">From the <span data-v="totals.gust_max_dir" data-fmt="text">—</span>, <span data-v="totals.gust_max_time" data-fmt="time">—</span></div>
+    </div>
+    <div class="wx-card wx-tile">
+      <div class="wx-label">Range precipitation</div>
+      <div class="wx-onebar" data-onebar="totals"></div>
+      <div class="wx-sub"><span data-v="totals.precip_doubtful_mm" data-fmt="2">—</span> in flagged as doubtful</div>
+    </div>
+    <div class="wx-card wx-tile">
+      <div class="wx-label">Range relative humidity</div>
+      <div data-gauge="totals"></div>
+      <div class="wx-sub" style="text-align:center">Needle: mean. Range <span data-v="totals.rh_min" data-fmt="0">—</span> to <span data-v="totals.rh_max" data-fmt="0">—</span> %</div>
+    </div>
+    <div class="wx-card wx-tile">
+      <div class="wx-label">Range pressure</div>
+      <div class="wx-baro" data-baro="totals"></div>
+      <div class="wx-sub" style="text-align:center">Needle: mean. <span data-v="totals.pressure_min" data-fmt="1">—</span> to <span data-v="totals.pressure_max" data-fmt="1">—</span> mb, change <span data-v="totals.pressure_change" data-fmt="signed">—</span> mb</div>
+    </div>
+  </section>
+
+  <section id="wind-rose">
+    <h2 class="wx-h2">Wind rose</h2>
+    <div class="wx-controls" style="margin-bottom: 14px">
+      <label class="wx-field">Speed shown
+        <select class="wx-select" id="rosefield" aria-label="Speed shown in the wind rose">
+          <option value="avg">10-minute average</option>
+          <option value="gust">Gust</option>
+        </select>
+      </label>
+      <label class="wx-field">Compare with
+        <select class="wx-select" id="cpreset" aria-label="Comparison range">
+          <option value="none">No comparison</option>
+          <option value="24h">Last 24 hours</option>
+          <option value="72h">Last 72 hours</option>
+          <option value="7d">Last 7 days</option>
+          <option value="season">Season to date</option>
+          <option value="obsprev">Previous obs. day</option>
+          <option value="custom">Custom range</option>
+        </select>
+      </label>
+    </div>
+    <div class="wx-roses">
+      <div class="wx-card" id="rose-main">
+        <div class="wx-rose-head">
+          <div>
+            <h3 class="wx-h3">Selected range</h3>
+            <div class="wx-muted"><span data-v="rwindow.from" data-fmt="time">—</span> to <span data-v="rwindow.to" data-fmt="time">—</span>, calm <span data-v="roseStats.main" data-fmt="0">—</span> %</div>
+          </div>
+        </div>
+        <div class="wx-rose" data-rose="main"></div>
+      </div>
+      <div class="wx-card" id="rose-period">
+        <div class="wx-presets" role="group" aria-label="Period of the selected-range rose">
+          <button type="button" class="wx-btn" data-rlen="all">Whole range</button>
+          <button type="button" class="wx-btn" data-rlen="obs">Obs. day</button>
+          <button type="button" class="wx-btn" data-rlen="72">72 hours</button>
+          <button type="button" class="wx-btn" data-rlen="24">24 hours</button>
+          <button type="button" class="wx-btn" data-rlen="12">12 hours</button>
+          <button type="button" class="wx-btn" data-rlen="6">6 hours</button>
+        </div>
+        <div class="wx-rose-nav">
+          <button type="button" class="wx-arrow" data-rstep="-1" aria-label="Previous rose period">◀</button>
+          <div class="wx-rose-when">Rose: <b data-v="rwindow.from" data-fmt="time">—</b> to <b data-v="rwindow.to" data-fmt="time">—</b></div>
+          <button type="button" class="wx-arrow" data-rstep="1" aria-label="Next rose period">▶</button>
+        </div>
+      </div>
+      <div class="wx-card" id="rose-compare">
+        <div class="wx-rose-head">
+          <div>
+            <h3 class="wx-h3">Comparison range</h3>
+            <div class="wx-muted"><span data-v="ranges.cmp.from" data-fmt="time">—</span> to <span data-v="ranges.cmp.to" data-fmt="time">—</span>, calm <span data-v="roseStats.cmp" data-fmt="0">—</span> %</div>
+          </div>
+          <div class="wx-controls">
+            <label class="wx-field">Start<input type="datetime-local" class="wx-input wx-range-input" data-which="cmp" data-end="from" aria-label="Comparison range start"></label>
+            <label class="wx-field">End<input type="datetime-local" class="wx-input wx-range-input" data-which="cmp" data-end="to" aria-label="Comparison range end"></label>
+          </div>
+        </div>
+        <div class="wx-rose" data-rose="cmp"></div>
+      </div>
+    </div>
+    <div class="wx-legend" aria-label="Wind speed bands">
+      <span><i class="wx-sw" data-i="0"></i>1–15 mph</span>
+      <span><i class="wx-sw" data-i="1"></i>16–25 mph</span>
+      <span><i class="wx-sw" data-i="2"></i>26–40 mph</span>
+      <span><i class="wx-sw" data-i="3"></i>40+ mph</span>
+      <span>Each petal's length is the share of time the wind blew from that direction. Both roses use the same scale.</span>
+    </div>
+  </section>
+
+  <section id="charts">
+    <h2 class="wx-h2">Readings over time</h2>
+    <div class="wx-charts">
+      <div class="wx-card"><h3 class="wx-h3">Temperature and dew point (°F)</h3><div class="wx-chart" data-chart="temp"></div></div>
+      <div class="wx-card"><h3 class="wx-h3">Wind speed and direction (mph)</h3><div class="wx-muted" style="margin: -2px 0 4px">Arrows point the way the wind is blowing.</div><div class="wx-chart" data-chart="wind"></div></div>
+      <div class="wx-card"><h3 class="wx-h3">Hourly precipitation (in)</h3><div class="wx-chart" data-chart="precip"></div></div>
+      <div class="wx-card"><h3 class="wx-h3">Pressure (mb)</h3><div class="wx-chart" data-chart="pressure"></div></div>
+    </div>
+    <div class="wx-card wx-slider-card">
+      <div class="wx-muted">The charts show 12 hours: <b data-v="chartWindow.from" data-fmt="time">—</b> to <b data-v="chartWindow.to" data-fmt="time">—</b>. Slide to move through the selected range.</div>
+      <input type="range" class="wx-slider" id="slider" min="0" max="0" step="1" value="0" aria-label="Move the charts' 12-hour window within the selected range">
+      <div class="wx-slider-ends wx-muted"><span data-v="ranges.main.from" data-fmt="time">—</span><span data-v="ranges.main.to" data-fmt="time">—</span></div>
+    </div>
+    <div class="wx-card" style="margin-top: 14px">
+      <h3 class="wx-h3">Precipitation by observation day, selected range (in)</h3>
+      <div class="wx-muted" style="margin-bottom: 6px">Each bar is one observation day, 06:00 to 05:59 the next day local time, labelled with the date it starts. Days only partly inside the range count only that part.</div>
+      <div class="wx-chart" data-chart="precip_day"></div>
+    </div>
+  </section>
+
+  <section id="table">
+    <div class="wx-table-head">
+      <h2 class="wx-h2" style="margin:0">Readings table</h2>
+      <button type="button" class="wx-btn" id="csv">Copy CSV</button>
+    </div>
+    <div class="wx-scroll">
+      <table class="wx-table">
+        <thead><tr>
+          <th>Time</th><th>Temp. °F</th><th>Dew point °F</th><th>Wind chill °F</th><th>RH %</th><th>Pressure mb</th>
+          <th>Wind avg. mph</th><th>Gust mph</th><th>Dir. °</th><th>Dir.</th><th>Precip. in</th>
+          <th class="wx-l">Precip. quality</th><th class="wx-l">Source</th><th class="wx-l">Note</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <button type="button" class="wx-btn wx-more" id="more" hidden>Show 300 more rows</button>
+  </section>
+
+  <details id="about">
+    <summary>About this data</summary>
+    <ul>
+      <li>This is a sample dashboard with a fixed set of real readings from a Davis Vantage Pro weather station on a mountain access road, from 22 October to 8 December 2026. In live use, the dashboard reads the station's WeatherLink account every 5 minutes and updates on its own.</li>
+      <li>Readings come from three sources: the live WeatherLink logger (every 15 minutes), the site's weather server (every 10 minutes, 2–17 November) and a console download (every 30 minutes, October). When two sources have the same time, the logger reading is used. Physically impossible values are left blank, including a station fault on 4 November.</li>
+      <li>Wind speed is the 10-minute average; gust is the maximum of the last 10 minutes (the 30-minute record maximum for console records). Calm means under 1 mph.</li>
+      <li>Precipitation for each reading is the rise in the station's daily rain total since the previous reading. The Davis gauge is unheated, so snow is recorded late, as it melts in the funnel. Readings flagged "doubtful" are included in totals and also shown separately.</li>
+      <li>Charts and wind roses use 15-minute periods: logger readings as they arrive and older readings averaged into the same periods, with the peak gust and total rain for each. Wind roses weight each period by its length. The table lists every individual reading.</li>
+      <li>The charts always show a 12-hour window; with a longer range, the slider and the ◀ ▶ arrows move that window. Totals and the table cover the whole range; the selected-range rose covers the period chosen on its bar (the whole range unless changed). Times are local. Quick ranges count back from the latest reading in the sample.</li>
+    </ul>
+  </details>
+</div>
+
+<script>
+// ---------- Helpers ----------
+const COLORS = ['var(--c0)', 'var(--c1)', 'var(--c2)'];
+const wx = (() => {
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const PTS = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+  const BINS = [[1,15,'1–15'],[15,25,'16–25'],[25,40,'26–40'],[40,Infinity,'40+']];
+  const BAND_COLORS = ['#2e9e44', '#d62828', '#f08c00', '#000000'];
+  const toMs = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/.exec(s || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : NaN; };
+  const fromMs = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+  const nowLocal = () => {
+    if (window.__ANCHOR__) return window.__ANCHOR__;
+    const p = {};
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date()).forEach((x) => { p[x.type] = x.value; });
+    return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+  };
+  const HOURS = { '12h': 12, '24h': 24, '72h': 72, '7d': 168 };
+  const range = (preset, from, to, first) => {
+    const now = nowLocal();
+    if (preset === 'custom' && from && to) return from <= to ? { from, to } : { from: to, to: from };
+    if (preset === 'season') return { from: first || now, to: now };
+    if (preset === 'obsprev') {
+      const cur = Math.floor((toMs(now) - 6 * 3600e3) / 86400e3) * 86400e3 + 6 * 3600e3;
+      return { from: fromMs(cur - 86400e3), to: fromMs(cur - 60e3) };
+    }
+    return { from: fromMs(toMs(now) - (HOURS[preset] || 12) * 3600e3), to: now };
+  };
+  const sector = (deg) => (deg == null || deg === '' || isNaN(deg)) ? null : Math.round(((+deg % 360) + 360) % 360 / 22.5) % 16;
+  const compass = (deg) => { const i = sector(deg); return i == null ? '' : PTS[i]; };
+  const fmt = (v, f) => {
+    if (v == null || v === '' || (typeof v === 'number' && !isFinite(v))) return '—';
+    if (f === 'text') return String(v);
+    if (f === 'hm') return String(v).slice(11, 16);
+    if (f === 'signed') { const n = Number(v); if (!isFinite(n)) return '—'; return (n > 0 ? '+' : '') + n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
+    if (f === 'time') { const ms = toMs(v); if (isNaN(ms)) return String(v); const d = new Date(ms); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; }
+    const n = Number(v); if (!isFinite(n)) return String(v);
+    const dp = f === '0' ? 0 : f === '2' ? 2 : 1;
+    return n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  };
+  const rose = (rows, field) => {
+    const key = field === 'gust' ? 'wind_gust_kmh' : 'wind_avg_kmh';
+    const counts = PTS.map(() => BINS.map(() => 0));
+    let n = 0, calm = 0;
+    rows.forEach((r) => {
+      const s = r[key]; if (s == null) return;
+      const w = r.weight ?? 1;
+      n += w;
+      if (s < 1) { calm += w; return; }
+      const i = sector(r.wind_dir_deg); if (i == null) { calm += w; return; }
+      const b = BINS.findIndex(([, hi]) => s <= hi);
+      counts[i][b] += w;
+    });
+    const out = [];
+    PTS.forEach((p, i) => BINS.forEach(([, , label], b) => out.push({ sector: p, sector_deg: i * 22.5, speed_band: label, readings: counts[i][b], pct: n ? (100 * counts[i][b]) / n : 0 })));
+    out.push({ sector: 'Calm', sector_deg: null, speed_band: 'under 1', readings: calm, pct: n ? (100 * calm) / n : 0 });
+    return out;
+  };
+  return { MONTHS, PTS, BINS, BAND_COLORS, toMs, fromMs, nowLocal, range, sector, compass, fmt, rose };
+})();
+
+// ---------- Reading the sheets ----------
+const NUM = ['ts_unix','temp_c','rh_pct','dew_point_c','pressure_hpa','wind_avg_kmh','wind_gust_kmh','wind_dir_deg','precip_mm','rain_day_mm','wind_chill_c'];
+const num = (x) => { if (x == null || x === '') return null; const n = Number(String(x).replace(',', '.')); return isFinite(n) ? n : null; };
+const fromSheet = (values) => {
+  const head = values[0] || [];
+  return values.slice(1).filter((r) => r[0]).map((r) => {
+    const o = {};
+    head.forEach((h, i) => { o[h] = NUM.includes(h) ? num(r[i]) : (r[i] == null ? '' : String(r[i])); });
+    o.precip_quality = /dudoso|rain jump doubtful/.test(o.note || '') ? 'dudosa' : '';
+    return o;
+  });
+};
+// Blank values the station can't physically produce. WeatherLink sometimes sends partial
+// records (no temperature, 123.9 °C dew point and wind chill, negative gusts); those rows are dropped.
+const inRange = (v, lo, hi) => (v == null || v < lo || v > hi ? null : v);
+const clean = (r) => {
+  if (r.temp_c == null && r.rh_pct == null && r.pressure_hpa == null && r.dew_point_c != null && r.dew_point_c > 60) return null;
+  const o = { ...r };
+  o.temp_c = inRange(o.temp_c, -50, 45);
+  o.dew_point_c = inRange(o.dew_point_c, -60, 40);
+  o.wind_chill_c = inRange(o.wind_chill_c, -70, 45);
+  o.rh_pct = inRange(o.rh_pct, 0, 100);
+  o.pressure_hpa = inRange(o.pressure_hpa, 850, 1090);
+  o.wind_avg_kmh = inRange(o.wind_avg_kmh, 0, 250);
+  o.wind_gust_kmh = inRange(o.wind_gust_kmh, 0, 300);
+  o.wind_dir_deg = inRange(o.wind_dir_deg, 0, 360);
+  o.precip_mm = inRange(o.precip_mm, 0, 100);
+  return o;
+};
+const fromConsole = (values) => {
+  const head = values[0] || [];
+  const col = (n) => head.indexOf(n);
+  return values.slice(1).filter((r) => r[col('fecha_hora_chile')]).map((r) => ({
+    time_local: String(r[col('fecha_hora_chile')]), ts_unix: null,
+    temp_c: num(r[col('temp_c')]), rh_pct: num(r[col('hum_rel_pct')]), dew_point_c: null, pressure_hpa: num(r[col('presion_nmm_hpa')]),
+    wind_avg_kmh: num(r[col('viento_prom_kmh')]), wind_gust_kmh: num(r[col('rafaga_max_kmh')]), wind_dir_deg: num(r[col('dir_predominante_grados')]),
+    precip_mm: num(r[col('precip_mm')]), rain_day_mm: null, wind_chill_c: null, source: 'Console download',
+    precip_quality: r[col('calidad_precip')] || '', note: r[col('nota')] || '',
+  }));
+};
+
+// ---------- Units ----------
+// This version shows °F, mph and inches of rain: readings are converted once, right after cleaning (field names keep their metric suffixes).
+const cToF = (v) => (v == null ? null : Math.round((v * 9 / 5 + 32) * 10) / 10);
+const kmhToMph = (v) => (v == null ? null : Math.round((v / 1.609344) * 10) / 10);
+const mmToIn = (v) => (v == null ? null : Math.round((v / 25.4) * 1000) / 1000);
+const toImperial = (r) => ({ ...r, temp_c: cToF(r.temp_c), dew_point_c: cToF(r.dew_point_c), wind_chill_c: cToF(r.wind_chill_c), wind_avg_kmh: kmhToMph(r.wind_avg_kmh), wind_gust_kmh: kmhToMph(r.wind_gust_kmh), precip_mm: mmToIn(r.precip_mm) });
+const FREEZE = 32;
+
+// ---------- State and calculations ----------
+const S = { raw: null, at: null, tableLimit: 300, params: { preset: '12h', from: '', to: '', cpreset: 'season', cfrom: '', cto: '', rosefield: 'avg', win_end: null } };
+const D = {};
+
+function compute() {
+  const p = S.params;
+  const byTime = new Map();
+  fromConsole(S.raw.cons).forEach((r) => byTime.set(r.time_local, r));
+  fromSheet(S.raw.hist).forEach((r) => byTime.set(r.time_local, r));
+  fromSheet(S.raw.live).forEach((r) => byTime.set(r.time_local, r));
+  const readings = [...byTime.values()].map(clean).filter(Boolean).sort((a, b) => (a.time_local < b.time_local ? -1 : a.time_local > b.time_local ? 1 : 0))
+    .map((r) => ({ ...r, dir_compass: wx.compass(r.wind_dir_deg) }))
+    .map(toImperial);
+  D.readings = readings;
+
+  const last = readings[readings.length - 1];
+  D.latest = last ? { ...last, age_min: Math.round((wx.toMs(wx.nowLocal()) - wx.toMs(last.time_local)) / 60000) } : {};
+
+  {
+    const now = wx.toMs(wx.nowLocal());
+    const start = wx.fromMs(Math.floor((now - 6 * 3600e3) / 86400e3) * 86400e3 + 6 * 3600e3);
+    const rows = readings.filter((r) => r.time_local >= start);
+    const ext = (k, better) => rows.reduce((b, r) => (r[k] != null && (!b || better(r[k], b[k])) ? r : b), null);
+    const tmin = ext('temp_c', (x, y) => x < y), tmax = ext('temp_c', (x, y) => x > y), gg = ext('wind_gust_kmh', (x, y) => x > y);
+    const w = rows.map((r) => r.wind_avg_kmh).filter((v) => v != null);
+    const sec = new Array(16).fill(0);
+    rows.forEach((r) => { if (r.wind_avg_kmh != null && r.wind_avg_kmh >= 1) { const i = wx.sector(r.wind_dir_deg); if (i != null) sec[i] += 1; } });
+    const hrs = new Map();
+    for (let t = wx.toMs(start); t <= now; t += 3600e3) { const k = wx.fromMs(t); hrs.set(k.slice(0, 13), { k, tick: k.slice(11, 13), label: wx.fmt(k, 'time'), v: 0 }); }
+    rows.forEach((r) => { const h = hrs.get(r.time_local.slice(0, 13)); if (h) h.v += r.precip_mm || 0; });
+    D.obsHours = [...hrs.values()];
+    D.obsday = {
+      start, readings: rows.length,
+      temp_min: tmin ? tmin.temp_c : null, temp_min_time: tmin ? tmin.time_local : null,
+      temp_max: tmax ? tmax.temp_c : null, temp_max_time: tmax ? tmax.time_local : null,
+      gust_max: gg ? gg.wind_gust_kmh : null, gust_max_time: gg ? gg.time_local : null, gust_max_dir: gg ? wx.compass(gg.wind_dir_deg) : null, gust_max_deg: gg ? gg.wind_dir_deg : null,
+      precip_mm: Math.round(rows.reduce((s, r) => s + (r.precip_mm || 0), 0) * 100) / 100,
+      wind_mean: w.length ? w.reduce((s, v) => s + v, 0) / w.length : null,
+      rh_min: (() => { const v = rows.map((r) => r.rh_pct).filter((x) => x != null); return v.length ? Math.min(...v) : null; })(),
+      rh_max: (() => { const v = rows.map((r) => r.rh_pct).filter((x) => x != null); return v.length ? Math.max(...v) : null; })(),
+      rh_mean: (() => { const v = rows.map((r) => r.rh_pct).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; })(),
+      pressure_min: (() => { const v = rows.map((r) => r.pressure_hpa).filter((x) => x != null); return v.length ? Math.min(...v) : null; })(),
+      pressure_max: (() => { const v = rows.map((r) => r.pressure_hpa).filter((x) => x != null); return v.length ? Math.max(...v) : null; })(),
+      prevailing_dir: sec.some((c) => c > 0) ? wx.PTS[sec.indexOf(Math.max(...sec))] : null,
+    };
+  }
+
+  const first = readings.length ? readings[0].time_local : null;
+  const main = wx.range(p.preset, p.from, p.to, first);
+  const cmp = wx.range(p.cpreset, p.cfrom, p.cto, first);
+  D.ranges = { main, cmp };
+  const inRange = (r, x) => x.time_local >= r.from && x.time_local <= r.to;
+  const sel = readings.filter((x) => inRange(main, x));
+  D.sel = sel;
+
+  // Totals (every reading)
+  const vals = (a, k) => a.map((r) => r[k]).filter((v) => v != null);
+  const mean = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
+  const temps = vals(sel, 'temp_c'), press = vals(sel, 'pressure_hpa'), rh = vals(sel, 'rh_pct');
+  const g = sel.reduce((best, r) => (r.wind_gust_kmh != null && (!best || r.wind_gust_kmh > best.wind_gust_kmh) ? r : best), null);
+  const sectors = new Array(16).fill(0);
+  sel.forEach((r) => { if (r.wind_avg_kmh != null && r.wind_avg_kmh >= 1) { const i = wx.sector(r.wind_dir_deg); if (i != null) sectors[i] += 1; } });
+  D.totals = {
+    readings: sel.length,
+    precip_mm: vals(sel, 'precip_mm').reduce((s, v) => s + v, 0),
+    precip_doubtful_mm: sel.filter((r) => r.precip_quality === 'dudosa').reduce((s, r) => s + (r.precip_mm || 0), 0),
+    temp_min: temps.length ? Math.min(...temps) : null, temp_max: temps.length ? Math.max(...temps) : null, temp_mean: mean(temps),
+    temp_min_time: (sel.reduce((b, r) => (r.temp_c != null && (!b || r.temp_c < b.temp_c) ? r : b), null) || {}).time_local || null,
+    temp_max_time: (sel.reduce((b, r) => (r.temp_c != null && (!b || r.temp_c > b.temp_c) ? r : b), null) || {}).time_local || null,
+    gust_max: g ? g.wind_gust_kmh : null, gust_max_time: g ? g.time_local : null, gust_max_dir: g ? wx.compass(g.wind_dir_deg) : null, gust_max_deg: g ? g.wind_dir_deg : null,
+    wind_mean: mean(vals(sel, 'wind_avg_kmh')),
+    prevailing_dir: sectors.some((c) => c > 0) ? wx.PTS[sectors.indexOf(Math.max(...sectors))] : null,
+    prevailing_deg: sectors.some((c) => c > 0) ? sectors.indexOf(Math.max(...sectors)) * 22.5 : null,
+    pressure_change: (() => { const pr = sel.filter((r) => r.pressure_hpa != null); return pr.length > 1 ? Math.round((pr[pr.length - 1].pressure_hpa - pr[0].pressure_hpa) * 10) / 10 : null; })(),
+    pressure_mean: mean(press),
+    rh_mean: mean(rh), rh_min: rh.length ? Math.min(...rh) : null, rh_max: rh.length ? Math.max(...rh) : null,
+    pressure_min: press.length ? Math.min(...press) : null, pressure_max: press.length ? Math.max(...press) : null,
+  };
+
+  // 15-minute periods: logger readings as they are, history averaged
+  const groups = new Map();
+  const liveRows = readings.filter((r) => r.source === 'WeatherLink API').map((r) => ({
+    time_local: r.time_local, period_end: wx.fromMs(wx.toMs(r.time_local) + 900e3), readings: 1, weight: 0.5,
+    temp_c: r.temp_c, dew_point_c: r.dew_point_c, wind_chill_c: r.wind_chill_c, rh_pct: r.rh_pct, pressure_hpa: r.pressure_hpa,
+    wind_avg_kmh: r.wind_avg_kmh, wind_gust_kmh: r.wind_gust_kmh, wind_dir_deg: r.wind_dir_deg, precip_mm: r.precip_mm || 0, doubtful_mm: 0,
+  }));
+  readings.filter((r) => r.source !== 'WeatherLink API').forEach((r) => {
+    const ms = wx.toMs(r.time_local); if (isNaN(ms)) return;
+    const k = wx.fromMs(Math.floor(ms / 900e3) * 900e3);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  });
+  const avg = (a, f) => { const v = vals(a, f); return v.length ? Math.round((v.reduce((s, x) => s + x, 0) / v.length) * 10) / 10 : null; };
+  const mx = (a, f) => { const v = vals(a, f); return v.length ? Math.max(...v) : null; };
+  const sum = (a, f) => Math.round(vals(a, f).reduce((s, x) => s + x, 0) * 100) / 100;
+  const histRows = [...groups.entries()].map(([k, a]) => {
+    let sx = 0, sy = 0, n = 0;
+    a.forEach((x) => { if (x.wind_dir_deg == null) return; const w = Math.max(x.wind_avg_kmh || 0, 0.1), t = (x.wind_dir_deg * Math.PI) / 180; sx += w * Math.sin(t); sy += w * Math.cos(t); n += 1; });
+    return {
+      time_local: k, period_end: wx.fromMs(wx.toMs(k) + 900e3), readings: a.length, hist: true,
+      weight: a.every((x) => x.source === 'Console download') ? 1 : 0.5,
+      temp_c: avg(a, 'temp_c'), dew_point_c: avg(a, 'dew_point_c'), wind_chill_c: avg(a, 'wind_chill_c'), rh_pct: avg(a, 'rh_pct'), pressure_hpa: avg(a, 'pressure_hpa'),
+      wind_avg_kmh: avg(a, 'wind_avg_kmh'), wind_gust_kmh: mx(a, 'wind_gust_kmh'),
+      wind_dir_deg: n ? Math.round(((Math.atan2(sx, sy) * 180) / Math.PI + 360) % 360) : null,
+      precip_mm: sum(a, 'precip_mm'), doubtful_mm: sum(a.filter((x) => x.precip_quality === 'dudosa'), 'precip_mm'),
+    };
+  });
+  const bins = histRows.concat(liveRows).sort((x, y) => (x.time_local < y.time_local ? -1 : x.time_local > y.time_local ? 1 : 0));
+
+  // 12-hour window
+  const W = 12 * 3600e3, a = wx.toMs(main.from), b = wx.toMs(main.to);
+  let end = wx.toMs(p.win_end || '');
+  if (isNaN(end) || end > b) end = b;
+  if (end < a + W) end = Math.min(b, a + W);
+  D.chartWindow = { from: wx.fromMs(Math.max(a, end - W)), to: wx.fromMs(end) };
+  const cw = D.chartWindow;
+  D.chartRows = bins.filter((x) => x.period_end > cw.from && x.time_local <= cw.to);
+
+  // Hourly precipitation in the window
+  const hours = new Map();
+  for (let t = Math.floor(wx.toMs(cw.from) / 3600e3) * 3600e3; t <= wx.toMs(cw.to); t += 3600e3) { const h = wx.fromMs(t); hours.set(h, { day: h, precip_mm: 0, doubtful_mm: 0 }); }
+  D.chartRows.forEach((r) => { const h = hours.get(r.time_local.slice(0, 13) + ':00'); if (h) { h.precip_mm += r.precip_mm || 0; h.doubtful_mm += r.doubtful_mm || 0; } });
+  D.precipHourly = [...hours.values()];
+
+  // Daily precipitation over the range
+  const obsDay = (t) => wx.fromMs(wx.toMs(t) - 6 * 3600e3).slice(0, 10);
+  const days = new Map();
+  for (let t = wx.toMs(obsDay(main.from) + ' 00:00'); t <= wx.toMs(obsDay(main.to) + ' 00:00'); t += 86400e3) { const k = wx.fromMs(t).slice(0, 10); days.set(k, { day: k, precip_mm: 0, doubtful_mm: 0 }); }
+  sel.forEach((x) => { const o = days.get(obsDay(x.time_local)); if (o) { o.precip_mm += x.precip_mm || 0; if (x.precip_quality === 'dudosa') o.doubtful_mm += x.precip_mm || 0; } });
+  D.precipDays = [...days.values()].map((o) => ({ ...o, precip_mm: Math.round(o.precip_mm * 100) / 100, doubtful_mm: Math.round(o.doubtful_mm * 100) / 100 }));
+
+  // Wind roses
+  const inBins = (r) => bins.filter((x) => x.period_end > r.from && x.time_local <= r.to);
+  // The main rose covers the period chosen on its bar: the whole range, an obs day (06:00–05:59) or a number of hours, stepped with the arrows.
+  const rl = p.rlen || 'all', RL = (rl === 'obs' ? 24 : +rl > 0 ? +rl : 0) * 3600e3, ra = wx.toMs(main.from), rb = wx.toMs(main.to);
+  if (!RL) D.rwindow = { rlen: 'all', from: main.from, to: main.to, start: main.from, prev: false, next: false };
+  else {
+    const s0 = rl === 'obs' ? Math.floor((rb - 6 * 3600e3) / 86400e3) * 86400e3 + 6 * 3600e3 : rb - RL + 60e3;
+    const kmax = Math.max(0, Math.ceil((s0 + RL - ra) / RL) - 1), sMin = s0 - kmax * RL;
+    let s = wx.toMs(p.rwin || '');
+    if (isNaN(s)) s = s0;
+    s = Math.min(s0, Math.max(sMin, s0 - Math.round((s0 - s) / RL) * RL));
+    D.rwindow = { rlen: rl, from: wx.fromMs(Math.max(ra, s)), to: wx.fromMs(Math.min(rb, s + RL - 60e3)), start: wx.fromMs(s), prev: s > sMin, next: s < s0 };
+  }
+  D.rose = wx.rose(inBins(D.rwindow), p.rosefield);
+  D.roseCmp = p.cpreset === 'none' ? [] : wx.rose(inBins(cmp), p.rosefield);
+  const calm = (rows) => { const c = rows.find((x) => x.sector === 'Calm'); return c ? c.pct : null; };
+  D.roseStats = { main: calm(D.rose), cmp: calm(D.roseCmp) };
+}
+
+// ---------- Drawing ----------
+const get = (path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), D);
+const emptyMsg = (el, text) => { const d = document.createElement('div'); d.className = 'wx-empty'; d.textContent = text; el.append(d); };
+
+function drawRose(el, which) {
+  el.replaceChildren();
+  const rows = which === 'main' ? D.rose : D.roseCmp;
+  const total = rows.reduce((s, r) => s + r.readings, 0);
+  if (!total) { emptyMsg(el, 'No readings in this range'); return; }
+  const petal = (data) => { const t = {}; (data || []).forEach((r) => { if (r.sector !== 'Calm') t[r.sector] = (t[r.sector] || 0) + r.pct; }); return Math.max(0, ...Object.values(t)); };
+  const maxPct = Math.max(petal(D.rose), petal(D.roseCmp)) || 1;
+  const step = Math.max(1, d3.tickStep(0, maxPct, 3));
+  const top = Math.ceil(maxPct / step) * step;
+  const W = Math.min(el.clientWidth || 240, 240);
+  const R = W / 2 - 16, r0 = 11;
+  const rs = d3.scaleLinear().domain([0, top]).range([r0, R]);
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', W).attr('viewBox', `0 0 ${W} ${W}`).style('margin', '0 auto').attr('role', 'img')
+    .attr('aria-label', 'Wind rose showing the share of time by direction and speed band');
+  const g = svg.append('g').attr('transform', `translate(${W / 2},${W / 2})`);
+  for (let v = step; v <= top; v += step) g.append('circle').attr('r', rs(v)).attr('fill', 'none').style('stroke', 'var(--grid)');
+  g.append('text').attr('x', W / 2 - 1).attr('y', W / 2 - 1).attr('text-anchor', 'end').text('ring ' + step + '%');
+  wx.PTS.forEach((p, i) => {
+    if (i % 2) return;
+    const ang = (i * 22.5 - 90) * Math.PI / 180;
+    g.append('line').attr('x1', r0 * Math.cos(ang)).attr('y1', r0 * Math.sin(ang)).attr('x2', R * Math.cos(ang)).attr('y2', R * Math.sin(ang)).style('stroke', 'var(--grid)');
+    if (i % 4 === 0) g.append('text').attr('x', (R + 8) * Math.cos(ang)).attr('y', (R + 8) * Math.sin(ang)).attr('text-anchor', 'middle').attr('dominant-baseline', 'middle').text(p);
+  });
+  const arc = d3.arc();
+  const half = (11.25 - 1.2) * Math.PI / 180;
+  const tip = document.createElement('div'); tip.className = 'wx-tip'; tip.hidden = true; el.append(tip);
+  const cum = {};
+  rows.filter((r) => r.sector !== 'Calm').forEach((r) => {
+    const bi = wx.BINS.findIndex((x) => x[2] === r.speed_band);
+    const c0 = cum[r.sector] || 0, c1 = c0 + r.pct;
+    cum[r.sector] = c1;
+    if (!r.pct) return;
+    const mid = r.sector_deg * Math.PI / 180;
+    g.append('path').attr('d', arc({ innerRadius: rs(c0), outerRadius: rs(c1), startAngle: mid - half, endAngle: mid + half }))
+      .style('fill', wx.BAND_COLORS[bi]).style('stroke', 'var(--panel)').style('stroke-width', 0.5)
+      .on('pointerenter pointermove', (ev) => {
+        tip.replaceChildren();
+        const lines = [`From the ${r.sector}, ${r.speed_band} mph`, `${wx.fmt(r.pct, '1')}% of the time`, `All speeds from the ${r.sector}: ${wx.fmt(rows.filter((x) => x.sector === r.sector).reduce((t, x) => t + x.pct, 0), '1')}%`];
+        lines.forEach((t) => { const d = document.createElement('div'); d.textContent = t; tip.append(d); });
+        tip.hidden = false;
+        const box = el.getBoundingClientRect();
+        let x = ev.clientX - box.left + 12; const y = ev.clientY - box.top + 12;
+        if (x + tip.offsetWidth > box.width) x = ev.clientX - box.left - tip.offsetWidth - 12;
+        tip.style.left = Math.max(0, x) + 'px'; tip.style.top = y + 'px';
+      })
+      .on('pointerleave', () => { tip.hidden = true; });
+  });
+  const calm = rows.find((r) => r.sector === 'Calm');
+  g.append('circle').attr('r', r0 - 2).style('fill', 'var(--panel)').style('stroke', 'var(--axis)');
+  g.append('text').attr('text-anchor', 'middle').attr('dominant-baseline', 'middle').text(calm ? Math.round(calm.pct) + '%' : '');
+}
+
+const CHARTS = {
+  temp: { label: 'Temperature and dew point over time, in degrees Fahrenheit', zero: FREEZE, series: [{ key: 'temp_c', label: 'Temperature', unit: ' °F' }, { key: 'dew_point_c', label: 'Dew point', unit: ' °F' }] },
+  wind: { label: 'Wind speed, direction and gusts over time, in mph', floor0: true, series: [{ key: 'wind_avg_kmh', label: 'Average and direction', unit: ' mph', arrows: true }, { key: 'wind_gust_kmh', label: 'Gust', unit: ' mph', dots: true, hex: '#d62828' }] },
+  pressure: { label: 'Barometric pressure over time, in millibars', series: [{ key: 'pressure_hpa', label: 'Pressure', unit: ' mb' }] },
+};
+
+// Date strip under the 12-hour charts: alternating blue/grey per day with "dd de mes", and arrows that move the window 6 hours.
+function wxDayStrip(svg, H, W, ml, mr, segs) {
+  const g = svg.append('g');
+  segs.forEach(({ t, xa, xb }) => {
+    const dt = new Date(t);
+    g.append('rect').attr('x', xa).attr('width', Math.max(0, xb - xa)).attr('y', H - 17).attr('height', 16).style('fill', Math.round(t / 86400e3) % 2 ? '#b9d3ee' : '#e1e4e8');
+    if (xb - xa >= 54) g.append('text').attr('x', (xa + xb) / 2).attr('y', H - 5).attr('text-anchor', 'middle').style('font-size', '10px').style('fill', 'var(--fg)')
+      .text(`${String(dt.getUTCDate()).padStart(2, '0')} ${wx.MONTHS[dt.getUTCMonth()]}`);
+  });
+  const r = D.ranges.main, WIN = 12 * 3600e3, STEP = 6 * 3600e3, ra = wx.toMs(r.from), rb = wx.toMs(r.to), end = wx.toMs(D.chartWindow.to);
+  [[-1, ml, '◀', end - WIN > ra], [1, W - mr - 20, '▶', end < rb]].forEach(([dir, ax, sym, can]) => {
+    const b = g.append('g').style('cursor', can ? 'pointer' : 'default').style('opacity', can ? 1 : 0.3)
+      .attr('role', 'button').attr('aria-label', dir < 0 ? 'Window 6 hours earlier' : 'Window 6 hours later');
+    b.append('rect').attr('x', ax).attr('y', H - 17).attr('width', 20).attr('height', 16).attr('rx', 3).style('fill', '#2f74c0');
+    b.append('text').attr('x', ax + 10).attr('y', H - 5).attr('text-anchor', 'middle').style('fill', '#fff').style('font-size', '10px').text(sym);
+    if (can) b.on('click', () => { const ne = Math.max(ra + WIN, Math.min(rb, end + dir * STEP)); setParams({ win_end: ne >= rb ? null : wx.fromMs(ne) }); });
+  });
+}
+
+function drawLine(el, rows, cfg) {
+  el.replaceChildren();
+  const W = Math.max(el.clientWidth || 320, 200), H = 214;
+  const pts = rows.map((r) => ({ t: wx.toMs(r.time_local), r })).filter((d) => !isNaN(d.t));
+  const series = cfg.series.filter((s) => pts.some((d) => d.r[s.key] != null));
+  if (!pts.length || !series.length) { emptyMsg(el, 'No readings in this range'); return; }
+  const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', cfg.label);
+  let yd = d3.extent(pts.flatMap((d) => series.map((s) => d.r[s.key]).filter((v) => v != null)));
+  if (cfg.zero != null) yd = [Math.min(yd[0], cfg.zero), Math.max(yd[1], cfg.zero)];
+  if (cfg.floor0) yd[0] = 0;
+  if (yd[0] === yd[1]) yd = [yd[0] - 1, yd[1] + 1];
+  const y = d3.scaleLinear().domain(yd).range([H - 38, 8]).nice(5);
+  const ya = svg.append('g').call(d3.axisLeft(y).ticks(5));
+  let wl = 0; ya.selectAll('text').each(function () { wl = Math.max(wl, this.getComputedTextLength()); });
+  const m = { l: wl + 12, r: 10 };
+  ya.attr('transform', `translate(${m.l},0)`);
+  const x = d3.scaleUtc().domain(cfg.xDomain || d3.extent(pts, (d) => d.t)).range([m.l, W - m.r]);
+  if (+x.domain()[0] === +x.domain()[1]) x.domain([+x.domain()[0] - 3600e3, +x.domain()[1] + 3600e3]);
+  svg.append('g').attr('class', 'wx-grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(W - m.r - m.l)).tickFormat(''));
+  const nx = Math.max(2, Math.floor((W - m.l) / 90));
+  svg.append('g').attr('transform', `translate(0,${H - 38})`).call(d3.axisBottom(x).ticks(nx).tickFormat((d) => wx.fromMs(+d).slice(11, 16)));
+  const [d0, d1] = x.domain().map(Number);
+  const bands = svg.insert('g', ':first-child');
+  for (let t = Math.floor(d0 / 3600e3) * 3600e3; t < d1; t += 3600e3) {
+    if (new Date(t).getUTCHours() % 2) continue;
+    const xa = x(Math.max(t, d0)), xb = x(Math.min(t + 3600e3, d1));
+    bands.append('rect').attr('x', xa).attr('width', Math.max(0, xb - xa)).attr('y', 8).attr('height', H - 46).style('fill', 'var(--band)');
+  }
+  if (cfg.xDomain) {
+    const segs = [];
+    for (let t = Math.floor(d0 / 86400e3) * 86400e3; t < d1; t += 86400e3) segs.push({ t, xa: x(Math.max(t, d0)), xb: x(Math.min(t + 86400e3, d1)) });
+    wxDayStrip(svg, H, W, m.l, m.r, segs);
+  }
+  if (cfg.zero != null && y.domain()[0] < cfg.zero && y.domain()[1] > cfg.zero) {
+    svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(cfg.zero)).attr('y2', y(cfg.zero)).style('stroke', 'var(--ref)').style('stroke-dasharray', '4 3');
+  }
+  series.forEach((s, si) => {
+    const color = s.hex || COLORS[si % COLORS.length];
+    if (s.arrows) {
+      const ga = svg.append('g');
+      pts.filter((d) => d.r[s.key] != null).forEach((d) => {
+        const dir = d.r.wind_dir_deg;
+        const gx = ga.append('g').attr('transform', `translate(${x(d.t)},${y(d.r[s.key])})`);
+        if (dir == null) gx.append('circle').attr('r', 2).style('fill', color);
+        else gx.append('path').attr('d', 'M0,-5.5L3.5,4L0,2L-3.5,4Z').attr('transform', `rotate(${(dir + 180) % 360})`).style('fill', color);
+      });
+      return;
+    }
+    if (s.dots) {
+      svg.append('g').selectAll('circle').data(pts.filter((d) => d.r[s.key] != null)).join('circle')
+        .attr('cx', (d) => x(d.t)).attr('cy', (d) => y(d.r[s.key])).attr('r', 2).style('fill', color);
+      return;
+    }
+    const withGaps = [];
+    pts.forEach((d, i) => { if (i && d.t - pts[i - 1].t > 3 * 3600e3) withGaps.push({ t: d.t, r: {}, gap: true }); withGaps.push(d); });
+    const line = d3.line().defined((d) => d.r[s.key] != null && !d.gap).x((d) => x(d.t)).y((d) => y(d.r[s.key]));
+    svg.append('path').datum(withGaps).attr('d', line).attr('fill', 'none').style('stroke', color).style('stroke-width', 1.5);
+    const ok = (d) => d && d.r[s.key] != null && !d.gap;
+    const lone = withGaps.filter((d, i) => ok(d) && !ok(withGaps[i - 1]) && !ok(withGaps[i + 1]));
+    svg.append('g').selectAll('circle').data(lone).join('circle').attr('cx', (d) => x(d.t)).attr('cy', (d) => y(d.r[s.key])).attr('r', 2.5).style('fill', color);
+  });
+  if (series.length > 1) {
+    const lg = svg.append('g').attr('transform', `translate(${m.l + 4},12)`);
+    let lx = 0;
+    series.forEach((s, si) => {
+      const color = s.hex || COLORS[si % COLORS.length];
+      if (s.arrows) lg.append('path').attr('d', 'M0,-5.5L3.5,4L0,2L-3.5,4Z').attr('transform', `translate(${lx + 5},-6) rotate(90) scale(0.8)`).style('fill', color);
+      else if (s.dots) lg.append('circle').attr('cx', lx + 5).attr('cy', -5.5).attr('r', 2.5).style('fill', color);
+      else lg.append('rect').attr('x', lx).attr('y', -7).attr('width', 10).attr('height', 3).style('fill', color);
+      const t = lg.append('text').attr('x', lx + 14).attr('y', -3).text(s.label);
+      lx += 24 + t.node().getComputedTextLength();
+    });
+  }
+  const tip = document.createElement('div'); tip.className = 'wx-tip'; tip.hidden = true; el.append(tip);
+  const hl = svg.append('line').attr('y1', 8).attr('y2', H - 38).style('stroke', 'var(--ref)').style('visibility', 'hidden');
+  const bis = d3.bisector((d) => d.t).center;
+  svg.append('rect').attr('x', m.l).attr('y', 0).attr('width', W - m.l - m.r).attr('height', H - 38).attr('fill', 'transparent')
+    .on('pointermove', (ev) => {
+      const [mx] = d3.pointer(ev);
+      const d = pts[bis(pts, x.invert(mx))];
+      if (!d) return;
+      hl.attr('x1', x(d.t)).attr('x2', x(d.t)).style('visibility', 'visible');
+      tip.replaceChildren();
+      const h = document.createElement('div'); h.textContent = wx.fmt(d.r.time_local, 'time') + (d.r.hist ? `–${d.r.period_end.slice(11)} promedio` : ''); tip.append(h);
+      series.forEach((s) => { const l = document.createElement('div'); const v = d.r[s.key]; l.textContent = `${s.label}: ${v == null ? '—' : wx.fmt(v, '1') + (s.unit || '')}`; tip.append(l); if (s.arrows && d.r.wind_dir_deg != null) { const l2 = document.createElement('div'); l2.textContent = `Direction: from the ${wx.compass(d.r.wind_dir_deg)} (${Math.round(d.r.wind_dir_deg)}°)`; tip.append(l2); } });
+      tip.hidden = false;
+      const px = (x(d.t) / W) * el.clientWidth;
+      tip.style.left = (px + tip.offsetWidth + 14 > el.clientWidth ? px - tip.offsetWidth - 10 : px + 10) + 'px';
+      tip.style.top = '8px';
+    })
+    .on('pointerleave', () => { tip.hidden = true; hl.style('visibility', 'hidden'); });
+}
+
+function drawBars(el, rows, opts = {}) {
+  el.replaceChildren();
+  if (!rows.length) { emptyMsg(el, 'No readings in this range'); return; }
+  const W = Math.max(el.clientWidth || 320, 200), H = opts.strip ? 214 : 200, bot = opts.strip ? 38 : 24;
+  const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Precipitation in millimetres');
+  const y = d3.scaleLinear().domain([0, Math.max(0.1, d3.max(rows, (r) => r.precip_mm) * (opts.values ? 1.2 : 1))]).nice(4).range([H - bot, 8]);
+  const ya = svg.append('g').call(d3.axisLeft(y).ticks(4));
+  let wl = 0; ya.selectAll('text').each(function () { wl = Math.max(wl, this.getComputedTextLength()); });
+  const ml = wl + 12, mr = 10;
+  ya.attr('transform', `translate(${ml},0)`);
+  svg.append('g').attr('class', 'wx-grid').attr('transform', `translate(${ml},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - mr - ml)).tickFormat(''));
+  const x = d3.scaleBand().domain(rows.map((r) => r.day)).range([ml, W - mr]).padding(0.2);
+  const every = Math.max(1, Math.ceil(rows.length / Math.max(2, Math.floor((W - ml) / 60))));
+  svg.append('g').attr('transform', `translate(0,${H - bot})`).call(d3.axisBottom(x).tickValues(rows.map((r) => r.day).filter((_, i) => i % every === 0))
+    .tickFormat((d) => (d.length > 10 ? d.slice(11, 16) : wx.fmt(d + ' 00:00', 'time').replace(' 00:00', ''))));
+  const gapHalf = (x.step() - x.bandwidth()) / 2;
+  svg.insert('g', ':first-child').selectAll('rect').data(rows.filter((r) => r.day.length > 10 && +r.day.slice(11, 13) % 2 === 0)).join('rect')
+    .attr('x', (r) => x(r.day) - gapHalf).attr('width', x.step()).attr('y', 8).attr('height', H - bot - 8).style('fill', 'var(--band)');
+  if (opts.strip) {
+    const segs = [];
+    rows.forEach((r) => { const k = r.day.slice(0, 10), s = segs[segs.length - 1]; if (s && s.k === k) s.last = r.day; else segs.push({ k, first: r.day, last: r.day }); });
+    wxDayStrip(svg, H, W, ml, mr, segs.map((s) => ({ t: wx.toMs(s.k + ' 00:00'), xa: Math.max(ml, x(s.first) - gapHalf), xb: Math.min(W - mr, x(s.last) + x.bandwidth() + gapHalf) })));
+  }
+  const tip = document.createElement('div'); tip.className = 'wx-tip'; tip.hidden = true; el.append(tip);
+  svg.append('g').selectAll('rect').data(rows).join('rect')
+    .attr('x', (r) => x(r.day)).attr('width', x.bandwidth()).attr('y', (r) => y(r.precip_mm)).attr('height', (r) => y(0) - y(r.precip_mm)).style('fill', COLORS[0])
+    .on('pointerenter pointermove', (ev, r) => {
+      tip.replaceChildren();
+      const lines = [r.day.length > 10 ? 'Hour from ' + wx.fmt(r.day, 'time') : wx.fmt(r.day + ' 00:00', 'time').replace(' 00:00', ''), `${wx.fmt(r.precip_mm, '2')} in`];
+      if (r.doubtful_mm) lines.push(`${wx.fmt(r.doubtful_mm, '2')} in flagged as doubtful`);
+      lines.forEach((t) => { const d = document.createElement('div'); d.textContent = t; tip.append(d); });
+      tip.hidden = false;
+      const px = ((x(r.day) + x.bandwidth() / 2) / W) * el.clientWidth;
+      tip.style.left = (px + tip.offsetWidth + 14 > el.clientWidth ? px - tip.offsetWidth - 10 : px + 10) + 'px';
+      tip.style.top = '8px';
+    })
+    .on('pointerleave', () => { tip.hidden = true; });
+  if (opts.values && x.bandwidth() >= 22) {
+    svg.append('g').selectAll('text').data(rows.filter((r) => r.precip_mm > 0)).join('text')
+      .attr('x', (r) => x(r.day) + x.bandwidth() / 2).attr('y', (r) => y(r.precip_mm) - 4).attr('text-anchor', 'middle').style('fill', 'var(--fg)').text((r) => wx.fmt(r.precip_mm, '2'));
+  }
+}
+
+const SRC = { 'WeatherLink API': 'WeatherLink logger', 'Site server': 'Site weather server', 'Console download': 'Console download' };
+function drawTable() {
+  const tb = document.getElementById('tbody');
+  const cols = [['time_local','text'],['temp_c','1'],['dew_point_c','1'],['wind_chill_c','1'],['rh_pct','0'],['pressure_hpa','1'],['wind_avg_kmh','1'],['wind_gust_kmh','1'],['wind_dir_deg','1'],['dir_compass','text'],['precip_mm','2'],['precip_quality','text'],['source','text'],['note','text']];
+  const frag = document.createDocumentFragment();
+  D.sel.slice().reverse().slice(0, S.tableLimit).forEach((r) => {
+    const tr = document.createElement('tr');
+    cols.forEach(([k, f], i) => {
+      const td = document.createElement('td'); const v = r[k];
+      td.textContent = v == null || v === '' ? '' : k === 'source' ? (SRC[v] || String(v)) : f === 'text' ? String(v) : wx.fmt(v, f);
+      if (i >= 11) td.className = k === 'note' ? 'wx-note wx-l' : 'wx-l';
+      tr.append(td);
+    });
+    frag.append(tr);
+  });
+  tb.replaceChildren(frag);
+  document.getElementById('more').hidden = D.sel.length <= S.tableLimit;
+}
+
+// Temperature bars: current, high and low as vertical bars from freezing (32 °F).
+function wxTempBars(el, items) {
+  el.replaceChildren();
+  const ok = items.filter((d) => d.v != null);
+  if (!ok.length) { const d = document.createElement('div'); d.className = 'wx-empty'; d.style.minHeight = '120px'; d.textContent = 'No readings'; el.append(d); return; }
+  const W = Math.max(el.clientWidth || 300, 200), H = 172, top = 10, bot = 50;
+  // Symmetric scale so freezing (32 °F) sits in the middle of the tile, however warm or cold it is.
+  const m = Math.ceil(Math.max(10, ...ok.map((d) => Math.abs(d.v - FREEZE))) / 10) * 10;
+  const y = d3.scaleLinear().domain([FREEZE - m, FREEZE + m]).range([H - bot, top]);
+  const x = d3.scaleBand().domain(items.map((d) => d.label)).range([0, W]).paddingInner(0.35).paddingOuter(0.5);
+  const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img')
+    .attr('aria-label', items.map((d) => `${d.label} ${wx.fmt(d.v, '1')} °F`).join(', '));
+  svg.append('line').attr('x1', 0).attr('x2', W).attr('y1', y(FREEZE)).attr('y2', y(FREEZE)).style('stroke', '#9aa1a9').style('stroke-dasharray', '4 3');
+  svg.append('text').attr('x', 0).attr('y', y(FREEZE) - 3).style('font-size', '11px').style('fill', '#8a9099').text('32 °F');
+  items.forEach((d) => {
+    const cx = x(d.label) + x.bandwidth() / 2;
+    if (d.v != null) {
+      const y0 = y(FREEZE), y1 = y(d.v);
+      svg.append('rect').attr('x', x(d.label)).attr('width', x.bandwidth()).attr('y', Math.min(y0, y1)).attr('height', Math.max(1.5, Math.abs(y1 - y0))).attr('rx', 2).style('fill', d.color);
+    }
+    // Label and value on separate lines so "Current 43.2 °F" never runs into the next bar's text.
+    svg.append('text').attr('x', cx).attr('y', H - bot + 14).attr('text-anchor', 'middle').style('font-size', '11px').style('fill', '#8a9099').text(d.label);
+    svg.append('text').attr('x', cx).attr('y', H - bot + 29).attr('text-anchor', 'middle').style('font-size', '12px').style('font-weight', '600').style('fill', 'currentColor').text(wx.fmt(d.v, '1') + ' °F');
+    svg.append('text').attr('x', cx).attr('y', H - bot + 43).attr('text-anchor', 'middle').style('font-size', '11px').style('fill', '#8a9099').text(d.t ? wx.fmt(d.t, d.tfmt || 'hm') : '');
+  });
+}
+
+// Wind compass: pointer on the rim at the direction the wind comes from, pointing inward; speed in the center.
+window.wxCompass = function (el, d) {
+  el.replaceChildren();
+  if (d.speed == null) { const e = document.createElement('div'); e.className = 'wx-empty'; e.style.minHeight = '120px'; e.textContent = 'No readings'; el.append(e); return; }
+  const S = 132, c = S / 2, R = 50;
+  const svg = d3.select(el).append('svg').attr('width', '100%').style('max-width', S + 'px').attr('viewBox', `0 0 ${S} ${S}`).style('display', 'block').style('margin', '4px auto 0')
+    .attr('role', 'img').attr('aria-label', `Wind ${wx.fmt(d.speed, '1')} mph` + (d.dir != null ? ` from the ${wx.compass(d.dir)}` : ''));
+  const g = svg.append('g').attr('transform', `translate(${c},${c})`);
+  g.append('circle').attr('r', R).attr('fill', d.fill || 'none').style('stroke', d.rim || '#c9ced4').style('stroke-width', 1.5);
+  for (let a = 0; a < 360; a += 22.5) {
+    const t = (a - 90) * Math.PI / 180, major = a % 90 === 0, r1 = R - (major ? 7 : 4);
+    g.append('line').attr('x1', r1 * Math.cos(t)).attr('y1', r1 * Math.sin(t)).attr('x2', R * Math.cos(t)).attr('y2', R * Math.sin(t)).style('stroke', '#9aa1a9').style('stroke-width', major ? 1.5 : 1);
+  }
+  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([l, a]) => {
+    const t = (a - 90) * Math.PI / 180;
+    g.append('text').attr('x', (R + 9) * Math.cos(t)).attr('y', (R + 9) * Math.sin(t)).attr('text-anchor', 'middle').attr('dominant-baseline', 'central').style('font-size', '11px').style('fill', '#8a9099').text(l);
+  });
+  if (d.dir != null) {
+    g.append('path').attr('d', `M0,${-R + 22}L-8,${-R + 3}L8,${-R + 3}Z`).attr('transform', `rotate(${d.dir})`).style('fill', d.color || '#2e7d4f');
+  }
+  g.append('text').attr('y', -2).attr('text-anchor', 'middle').attr('dominant-baseline', 'central').style('font-size', '22px').style('font-weight', d.weight || '300').style('fill', d.text || 'currentColor').text(wx.fmt(d.speed, '1'));
+  g.append('text').attr('y', 16).attr('text-anchor', 'middle').attr('dominant-baseline', 'central').style('font-size', '11px').style('fill', '#8a9099').text('mph');
+};
+
+// Small precipitation bar chart for a scorecard.
+window.wxMiniBars = function (el, rows, opts = {}) {
+  el.replaceChildren();
+  if (!rows.length) return;
+  const W = Math.max(el.clientWidth || 160, 120), H = 84, top = 12, bot = 16;
+  const mx = Math.max(...rows.map((r) => r.v || 0));
+  const y = d3.scaleLinear().domain([0, Math.max(mx, 0.1)]).range([H - bot, top]);
+  const x = d3.scaleBand().domain(rows.map((r) => r.k)).range([0, W]).padding(0.2);
+  const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).style('display', 'block').style('margin-top', '6px')
+    .attr('role', 'img').attr('aria-label', opts.aria || 'Precipitation');
+  svg.append('line').attr('x1', 0).attr('x2', W).attr('y1', y(0)).attr('y2', y(0)).style('stroke', '#c9ced4');
+  svg.append('line').attr('x1', 0).attr('x2', W).attr('y1', y(Math.max(mx, 0.1))).attr('y2', y(Math.max(mx, 0.1))).style('stroke', '#e6e9ec').style('stroke-dasharray', '3 3');
+  svg.append('text').attr('x', W).attr('y', top - 3).attr('text-anchor', 'end').style('font-size', '10px').style('fill', '#8a9099').text(wx.fmt(Math.max(mx, 0.1), '2') + ' in');
+  rows.forEach((r) => {
+    if (r.v > 0) svg.append('rect').attr('x', x(r.k)).attr('width', x.bandwidth()).attr('y', y(r.v)).attr('height', Math.max(1, y(0) - y(r.v))).style('fill', '#2f74c0')
+      .append('title').text(`${r.label}: ${wx.fmt(r.v, '2')} in`);
+  });
+  const every = Math.max(1, Math.ceil(rows.length / Math.max(2, Math.floor(W / 34))));
+  rows.forEach((r, i) => { if (i % every === 0) svg.append('text').attr('x', x(r.k) + x.bandwidth() / 2).attr('y', H - 3).attr('text-anchor', 'middle').style('font-size', '10px').style('fill', '#8a9099').text(r.tick); });
+  if (!mx) svg.append('text').attr('x', W / 2).attr('y', (top + H - bot) / 2 + 4).attr('text-anchor', 'middle').style('font-size', '11px').style('fill', '#8a9099').text('No precipitation');
+};
+
+// Speedometer-style arc for relative humidity, 0–100 %: range min–max shaded, needle at the current value.
+window.wxGauge = function (el, d) {
+  el.replaceChildren();
+  if (d.v == null) { const e = document.createElement('div'); e.className = 'wx-empty'; e.style.minHeight = '100px'; e.textContent = 'No readings'; el.append(e); return; }
+  const W = 180, H = 124, cx = W / 2, cy = 84, R = 58, th = 12;
+  const ang = (p) => (-90 + 180 * Math.max(0, Math.min(100, p)) / 100) * Math.PI / 180;
+  const arc = d3.arc().innerRadius(R - th).outerRadius(R);
+  const svg = d3.select(el).append('svg').attr('width', '100%').style('max-width', W + 'px').attr('viewBox', `0 0 ${W} ${H}`).style('display', 'block').style('margin', '4px auto 0')
+    .attr('role', 'img').attr('aria-label', `Humedad relativa ${wx.fmt(d.v, '0')} %`);
+  const g = svg.append('g').attr('transform', `translate(${cx},${cy})`);
+  g.append('path').attr('d', arc({ startAngle: ang(0), endAngle: ang(100) })).style('fill', '#e6e9ec');
+  if (d.lo != null && d.hi != null) g.append('path').attr('d', arc({ startAngle: ang(d.lo), endAngle: ang(d.hi) })).style('fill', '#a9c8ea');
+  [0, 25, 50, 75, 100].forEach((p) => {
+    const t = ang(p) - Math.PI / 2;
+    g.append('line').attr('x1', (R + 1) * Math.cos(t)).attr('y1', (R + 1) * Math.sin(t)).attr('x2', (R + 5) * Math.cos(t)).attr('y2', (R + 5) * Math.sin(t)).style('stroke', '#9aa1a9');
+  });
+  [[0, '0'], [50, '50'], [100, '100']].forEach(([p, l]) => {
+    const t = ang(p) - Math.PI / 2;
+    g.append('text').attr('x', (R + 8) * Math.cos(t)).attr('y', (R + 9) * Math.sin(t) + (p === 50 ? -2 : 4)).attr('text-anchor', p === 0 ? 'end' : p === 100 ? 'start' : 'middle').style('font-size', '10px').style('fill', '#8a9099').text(l);
+  });
+  const a = ang(d.v) - Math.PI / 2;
+  g.append('line').attr('x1', 0).attr('y1', 0).attr('x2', (R - 3) * Math.cos(a)).attr('y2', (R - 3) * Math.sin(a)).style('stroke', '#2f74c0').style('stroke-width', 3).style('stroke-linecap', 'round');
+  g.append('circle').attr('r', 4.5).style('fill', '#2f74c0');
+  g.append('text').attr('y', 30).attr('text-anchor', 'middle').style('font-size', '22px').style('font-weight', '300').style('fill', 'currentColor').text(wx.fmt(d.v, '0') + ' %');
+};
+
+// Single bar for the range precipitation total; doubtful amount drawn lighter on top.
+window.wxOneBar = function (el, total, doubtful) {
+  el.replaceChildren();
+  if (total == null) { const e = document.createElement('div'); e.className = 'wx-empty'; e.style.minHeight = '110px'; e.textContent = 'No readings'; el.append(e); return; }
+  const W = 150, H = 128, top = 18, bot = 6, l = 30;
+  const y = d3.scaleLinear().domain([0, Math.max(0.5, total)]).nice(3).range([H - bot, top]);
+  const svg = d3.select(el).append('svg').attr('width', '100%').style('max-width', W + 'px').attr('viewBox', `0 0 ${W} ${H}`).style('display', 'block').style('margin', '6px auto 0')
+    .attr('role', 'img').attr('aria-label', `Range precipitation ${wx.fmt(total, '2')} in`);
+  y.ticks(3).forEach((t) => {
+    svg.append('line').attr('x1', l).attr('x2', W).attr('y1', y(t)).attr('y2', y(t)).style('stroke', t ? '#e6e9ec' : '#c9ced4');
+    svg.append('text').attr('x', l - 5).attr('y', y(t) + 3).attr('text-anchor', 'end').style('font-size', '10px').style('fill', '#8a9099').text(wx.fmt(t, '1'));
+  });
+  const bw = 46, bx = l + (W - l - bw) / 2, d = Math.min(doubtful || 0, total);
+  if (total > 0) {
+    svg.append('rect').attr('x', bx).attr('width', bw).attr('y', y(total - d)).attr('height', y(0) - y(total - d)).style('fill', '#2f74c0');
+    if (d > 0) svg.append('rect').attr('x', bx).attr('width', bw).attr('y', y(total)).attr('height', y(total - d) - y(total)).style('fill', '#a9c8ea');
+  }
+  svg.append('text').attr('x', bx + bw / 2).attr('y', y(total) - 5).attr('text-anchor', 'middle').style('font-size', '15px').style('font-weight', '600').style('fill', 'currentColor').text(wx.fmt(total, '2') + ' in');
+};
+
+// Barometer dial, 980–1040 mb: needle at the value, shaded band for the min–max.
+window.wxBaro = function (el, d) {
+  el.replaceChildren();
+  if (d.v == null) { const e = document.createElement('div'); e.className = 'wx-empty'; e.style.minHeight = '100px'; e.textContent = 'No readings'; el.append(e); return; }
+  const LO = 980, HI = 1040, W = 180, H = 128, cx = W / 2, cy = 84, R = 58, th = 10;
+  const ang = (p) => (-120 + 240 * (Math.max(LO, Math.min(HI, p)) - LO) / (HI - LO)) * Math.PI / 180;
+  const arc = d3.arc().innerRadius(R - th).outerRadius(R);
+  const svg = d3.select(el).append('svg').attr('width', '100%').style('max-width', W + 'px').attr('viewBox', `0 0 ${W} ${H}`).style('display', 'block').style('margin', '4px auto 0')
+    .attr('role', 'img').attr('aria-label', `Pressure ${wx.fmt(d.v, '1')} mb`);
+  const g = svg.append('g').attr('transform', `translate(${cx},${cy - 10})`);
+  g.append('path').attr('d', arc({ startAngle: ang(LO), endAngle: ang(HI) })).style('fill', '#ece8f3');
+  if (d.lo != null && d.hi != null) g.append('path').attr('d', arc({ startAngle: ang(d.lo), endAngle: ang(Math.max(d.hi, d.lo + 0.4)) })).style('fill', '#b7a6d6');
+  for (let p = LO; p <= HI; p += 5) {
+    const t = ang(p) - Math.PI / 2, major = p % 20 === 0;
+    g.append('line').attr('x1', (R + 1) * Math.cos(t)).attr('y1', (R + 1) * Math.sin(t)).attr('x2', (R + (major ? 6 : 3)) * Math.cos(t)).attr('y2', (R + (major ? 6 : 3)) * Math.sin(t)).style('stroke', '#9aa1a9');
+    if (major) g.append('text').attr('x', (R + 15) * Math.cos(t)).attr('y', (R + 15) * Math.sin(t) + 3).attr('text-anchor', 'middle').style('font-size', '9px').style('fill', '#8a9099').text(wx.fmt(p, '0'));
+  }
+  const a = ang(d.v) - Math.PI / 2;
+  g.append('line').attr('x1', -10 * Math.cos(a)).attr('y1', -10 * Math.sin(a)).attr('x2', (R - 2) * Math.cos(a)).attr('y2', (R - 2) * Math.sin(a)).style('stroke', '#5b3f99').style('stroke-width', 2.5).style('stroke-linecap', 'round');
+  g.append('circle').attr('r', 4.5).style('fill', '#5b3f99');
+  g.append('text').attr('y', 34).attr('text-anchor', 'middle').style('font-size', '20px').style('font-weight', '300').style('fill', 'currentColor').text(wx.fmt(d.v, '1'));
+  g.append('text').attr('y', 48).attr('text-anchor', 'middle').style('font-size', '10px').style('fill', '#8a9099').text('mb');
+};
+
+function render() {
+  if (!S.raw) return;
+  const p = S.params;
+  document.querySelectorAll('[data-v]').forEach((el) => { el.textContent = wx.fmt(get(el.dataset.v), el.dataset.fmt); });
+  document.querySelectorAll('[data-compass]').forEach((el) => { if (el.dataset.compass === 'totals') { const T = D.totals || {}; wxCompass(el, { speed: T.wind_mean, dir: T.prevailing_deg }); } else { const L = D.latest || {}; wxCompass(el, { speed: L.wind_avg_kmh, dir: L.wind_dir_deg }); } });
+  document.querySelectorAll('[data-gustcompass]').forEach((el) => { const g = D[el.dataset.gustcompass] || {}; wxCompass(el, { speed: g.gust_max, dir: g.gust_max_deg, color: '#d62828', rim: '#e8a3a3', fill: '#fdf3f3', text: '#b01f1f', weight: '400' }); });
+  document.querySelectorAll('[data-minibars]').forEach((el) => {
+    const rows = el.dataset.minibars === 'obshours' ? (D.obsHours || [])
+      : (D.precipDays || []).map((r) => ({ k: r.day, tick: String(+r.day.slice(8, 10)), label: wx.fmt(r.day + ' 06:00', 'time').replace(' 06:00', ''), v: r.precip_mm }));
+    wxMiniBars(el, rows);
+  });
+  document.querySelectorAll('[data-gauge]').forEach((el) => { const T = D[el.dataset.gauge] || {}; wxGauge(el, { v: el.dataset.gauge === 'totals' ? T.rh_mean : (D.latest || {}).rh_pct, lo: T.rh_min, hi: T.rh_max }); });
+  document.querySelectorAll('[data-onebar]').forEach((el) => { const T = D[el.dataset.onebar] || {}; wxOneBar(el, T.precip_mm, T.precip_doubtful_mm || 0); });
+  document.querySelectorAll('[data-baro]').forEach((el) => { const T = D[el.dataset.baro] || {}; wxBaro(el, { v: el.dataset.baro === 'totals' ? T.pressure_mean : (D.latest || {}).pressure_hpa, lo: T.pressure_min, hi: T.pressure_max }); });
+  document.querySelectorAll('[data-tbars]').forEach((el) => {
+    const src = D[el.dataset.tbars] || {}, L = D.latest || {}, tf = el.dataset.tbars === 'totals' ? 'time' : 'hm';
+    wxTempBars(el, el.dataset.tbars === 'totals' ? [
+      { label: 'High', v: src.temp_max, t: src.temp_max_time, tfmt: tf, color: '#d62828' },
+      { label: 'Mean', v: src.temp_mean, color: '#8a939c' },
+      { label: 'Low', v: src.temp_min, t: src.temp_min_time, tfmt: tf, color: '#2f74c0' },
+    ] : [
+      { label: 'Current', v: L.temp_c, t: L.time_local, tfmt: tf, color: '#4a5560' },
+      { label: 'High', v: src.temp_max, t: src.temp_max_time, tfmt: tf, color: '#d62828' },
+      { label: 'Low', v: src.temp_min, t: src.temp_min_time, tfmt: tf, color: '#2f74c0' },
+    ]);
+  });
+  document.querySelectorAll('.wx-btn[data-preset]').forEach((b) => b.classList.toggle('is-active', b.dataset.preset === p.preset));
+  document.querySelectorAll('.wx-btn[data-rlen]').forEach((b) => b.classList.toggle('is-active', (p.rlen || 'all') === b.dataset.rlen));
+  document.querySelectorAll('.wx-arrow[data-rstep]').forEach((b) => { const w = D.rwindow; b.disabled = !w || (+b.dataset.rstep < 0 ? !w.prev : !w.next); });
+  const cp = document.getElementById('cpreset'); if (document.activeElement !== cp) cp.value = p.cpreset;
+  const rf = document.getElementById('rosefield'); if (document.activeElement !== rf) rf.value = p.rosefield;
+  document.getElementById('rose-compare').hidden = p.cpreset === 'none';
+  document.getElementById('stale').hidden = !(D.latest.age_min > 45);
+  if (S.at) document.getElementById('updated').textContent = 'Sample data: a fixed set of readings up to ' + wx.fmt(window.__ANCHOR__, 'time') + ' local time.';
+  const minT = D.readings.length ? D.readings[0].time_local.replace(' ', 'T') : '';
+  const maxT = wx.nowLocal().replace(' ', 'T');
+  document.querySelectorAll('.wx-range-input').forEach((el) => {
+    el.min = minT; el.max = maxT;
+    if (document.activeElement !== el) el.value = D.ranges[el.dataset.which][el.dataset.end].replace(' ', 'T');
+  });
+  // slider
+  const sl = document.getElementById('slider');
+  const STEP = 15 * 60e3, W = 12 * 3600e3, a = wx.toMs(D.ranges.main.from), b = wx.toMs(D.ranges.main.to);
+  const n = Math.max(0, Math.ceil((b - a - W) / STEP));
+  sl.max = String(n); sl.disabled = n === 0;
+  if (document.activeElement !== sl) sl.value = String(n ? Math.min(n, Math.round((wx.toMs(D.chartWindow.to) - a - W) / STEP)) : 0);
+  // roses, charts, table
+  document.querySelectorAll('[data-rose]').forEach((el) => { if (!el.closest('[hidden]')) drawRose(el, el.dataset.rose); });
+  const xd = [wx.toMs(D.chartWindow.from), wx.toMs(D.chartWindow.to)];
+  document.querySelectorAll('[data-chart]').forEach((el) => {
+    const id = el.dataset.chart;
+    if (id === 'precip') drawBars(el, D.precipHourly, { strip: true });
+    else if (id === 'precip_day') drawBars(el, D.precipDays, { values: true });
+    else drawLine(el, D.chartRows, { ...CHARTS[id], xDomain: xd });
+  });
+  drawTable();
+}
+
+function setParams(p) { Object.assign(S.params, p); compute(); render(); }
+
+// ---------- Controls ----------
+document.querySelectorAll('.wx-btn[data-preset]').forEach((b) => b.addEventListener('click', () => setParams({ preset: b.dataset.preset, win_end: null, rwin: null })));
+document.querySelectorAll('.wx-btn[data-rlen]').forEach((b) => b.addEventListener('click', () => setParams({ rlen: b.dataset.rlen, rwin: null })));
+// Rose arrows step one period back or forward.
+document.querySelectorAll('.wx-arrow[data-rstep]').forEach((b) => b.addEventListener('click', () => {
+  const w = D.rwindow;
+  if (!w || w.rlen === 'all') return;
+  const hours = w.rlen === 'obs' ? 24 : +w.rlen;
+  setParams({ rwin: wx.fromMs(wx.toMs(w.start) + (+b.dataset.rstep) * hours * 3600e3) });
+}));
+document.getElementById('cpreset').addEventListener('change', (e) => setParams({ cpreset: e.target.value }));
+document.getElementById('rosefield').addEventListener('change', (e) => setParams({ rosefield: e.target.value }));
+document.querySelectorAll('.wx-sw').forEach((sw) => { sw.style.background = wx.BAND_COLORS[+sw.dataset.i]; });
+document.getElementById('more').addEventListener('click', () => { S.tableLimit += 300; drawTable(); });
+document.querySelectorAll('.wx-range-input').forEach((el) => {
+  el.addEventListener('change', () => {
+    if (!(el.value && el.validity.valid)) return;
+    const v = el.value.replace('T', ' ');
+    const cur = D.ranges[el.dataset.which];
+    const from = el.dataset.end === 'from' ? v : cur.from;
+    const to = el.dataset.end === 'to' ? v : cur.to;
+    setParams(el.dataset.which === 'main' ? { preset: 'custom', from, to, win_end: null, rwin: null } : { cpreset: 'custom', cfrom: from, cto: to });
+  });
+});
+document.getElementById('slider').addEventListener('input', (e) => {
+  const STEP = 15 * 60e3, W = 12 * 3600e3, a = wx.toMs(D.ranges.main.from);
+  const v = +e.target.value, n = +e.target.max;
+  setParams({ win_end: v >= n ? null : wx.fromMs(a + W + v * STEP) });
+});
+document.getElementById('csv').addEventListener('click', () => {
+  const cols = ['time_local','temp_c','dew_point_c','wind_chill_c','rh_pct','pressure_hpa','wind_avg_kmh','wind_gust_kmh','wind_dir_deg','dir_compass','precip_mm','precip_quality','source','note'];
+  const head = ['local_time','temp_f','dew_point_f','wind_chill_f','rh_pct','pressure_mb','wind_avg_mph','gust_mph','dir_deg','dir','precip_in','precip_quality','source','note'];
+  const esc = (v) => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const csv = [head.join(',')].concat(D.sel.map((r) => cols.map((c) => esc(c === 'source' ? (SRC[r[c]] || r[c]) : r[c])).join(','))).join('\n');
+  const r = D.ranges.main;
+  // Downloads are blocked where this page is hosted, so the button copies the CSV instead.
+  const btn = document.getElementById('csv');
+  navigator.clipboard.writeText(csv).then(() => { btn.textContent = 'Copied ' + D.sel.length + ' rows'; }, () => { btn.textContent = 'Copy failed'; }).finally(() => setTimeout(() => { btn.textContent = 'Copy CSV'; }, 2500));
+});
+let resizeTimer;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+
+// ---------- Loading ----------
+function onData(json) {
+  const d = typeof json === 'string' ? JSON.parse(json) : json;
+  S.raw = d; S.at = d.at;
+  const lastLive = (d.live || []).slice(1).map((r) => r[0]).filter(Boolean).sort().pop();
+  window.__ANCHOR__ = lastLive || null;
+  compute(); render();
+  document.getElementById('loading').hidden = true;
+}
+function onError(err) {
+  const l = document.getElementById('loading');
+  if (!S.raw) { l.hidden = false; l.textContent = 'The data could not be loaded. Please reload the page.'; }
+  else { const u = document.getElementById('updated'); if (u) { u.classList.add('tc-warn'); u.textContent = 'Could not update; showing the previous data.'; } }
+  console.error(err);
+}
+const DATA_URL = 'data.json';
+let loadBusy = false;
+function load() {
+  if (window.__MOCK__) { onData(window.__MOCK__); return; }
+  if (loadBusy) return;
+  loadBusy = true;
+  fetch(window.__DATA_URL__ || DATA_URL, { credentials: 'omit' })
+    .then((res) => { if (!res.ok) throw new Error('server responded ' + res.status); return res.text().then((t) => ({ t, offline: false })); })
+    .then(({ t, offline }) => {
+      onData(t);
+      const u = document.getElementById('updated');
+      if (u) { u.classList.toggle('tc-warn', offline); if (offline) u.textContent = 'Offline: showing the last saved data.'; }
+    })
+    .catch(onError)
+    .finally(() => { loadBusy = false; });
+}
+load();
+</script>
+</body>
+</html>
