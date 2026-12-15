@@ -103,7 +103,7 @@ details ul { margin: 10px 0 0; padding-left: 1.2em; color: var(--muted); line-he
 </style>
 </head>
 <body>
-<div class="tc-bar"><div class="tc-row"><span class="tc-name">Weather Station Dashboard</span><a class="tc-home" href="https://staging-985d-avalancheoperations.wpcomstaging.com/">← Home page</a></div></div>
+<div class="tc-bar"><div class="tc-row"><span class="tc-name">Weather Station Dashboard</span><a class="tc-home" href="https://staging-985d-avalancheoperations.wpcomstaging.com/" onclick="event.preventDefault(); window.close(); setTimeout(() => { location.href = this.href; }, 300);">← Home page</a></div></div>
 <div class="wx-loading" id="loading">Loading station data…</div>
 <div class="wx">
   <header id="overview">
