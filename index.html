@@ -19,6 +19,8 @@
 .tc-row { max-width: 1240px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
 .tc-row img { width: 30px; height: 30px; border-radius: 7px; }
 .tc-name { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-weight: 600; font-size: 18px; }
+.tc-home { margin-left: auto; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; color: #fff; text-decoration: none; border: 1px solid rgba(255,255,255,.7); border-radius: 8px; padding: 5px 12px; white-space: nowrap; }
+.tc-home:hover { background: rgba(255,255,255,.15); }
 .tc-warn { color: #a15c00; }
 :root {
   color-scheme: light;
@@ -101,7 +103,7 @@ details ul { margin: 10px 0 0; padding-left: 1.2em; color: var(--muted); line-he
 </style>
 </head>
 <body>
-<div class="tc-bar"><div class="tc-row"><span class="tc-name">Weather Station Dashboard</span></div></div>
+<div class="tc-bar"><div class="tc-row"><span class="tc-name">Weather Station Dashboard</span><a class="tc-home" href="https://staging-985d-avalancheoperations.wpcomstaging.com/">← Home page</a></div></div>
 <div class="wx-loading" id="loading">Loading station data…</div>
 <div class="wx">
   <header id="overview">
