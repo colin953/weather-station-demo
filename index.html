@@ -103,7 +103,7 @@ details ul { margin: 10px 0 0; padding-left: 1.2em; color: var(--muted); line-he
 </style>
 </head>
 <body>
-<div class="tc-bar"><div class="tc-row"><span class="tc-name">Weather Station Dashboard</span><a class="tc-home" href="https://staging-985d-avalancheoperations.wpcomstaging.com/" onclick="event.preventDefault(); window.close(); setTimeout(() => { location.href = this.href; }, 300);">← Home page</a></div></div>
+<div class="tc-bar"><div class="tc-row"><span class="tc-name">Weather Station Dashboard</span><a class="tc-home" href="https://staging-985d-avalancheoperations.wpcomstaging.com/" onclick="event.preventDefault(); const h = this.href; window.close(); setTimeout(() => { location.href = h; }, 300);">← Home page</a></div></div>
 <div class="wx-loading" id="loading">Loading station data…</div>
 <div class="wx">
   <header id="overview">
@@ -294,10 +294,113 @@ details ul { margin: 10px 0 0; padding-left: 1.2em; color: var(--muted); line-he
 </div>
 
 <script>
+// ---------- Language: the website's English/Español button opens this page with ?lang=es ----------
+const LANG = new URLSearchParams(location.search).get('lang') === 'es' ? 'es' : 'en';
+const HOME_URL = 'https://staging-985d-avalancheoperations.wpcomstaging.com/' + (LANG === 'es' ? 'es/' : '');
+document.querySelector('.tc-home').href = HOME_URL;
+if (LANG === 'es') (() => {
+  document.documentElement.lang = 'es';
+  document.title = 'Estación meteorológica del camino de acceso de montaña';
+  // Compass points: W (west) is O (oeste) in Spanish
+  const DIR = { W:'O', WNW:'ONO', NW:'NO', NNW:'NNO', WSW:'OSO', SW:'SO', SSW:'SSO' };
+  const dir = (d) => DIR[d] || d;
+  const TR = {
+    'Weather Station Dashboard':'Panel de la estación meteorológica', '← Home page':'← Inicio', 'Loading station data…':'Cargando datos de la estación…',
+    'Mountain Access Road Weather Station':'Estación meteorológica del camino de acceso de montaña',
+    'Latest reading':'Última lectura', '°F, humidity':'°F, humedad', '%, wind':'%, viento', 'mph from the':'mph del', 'with gusts of':'con ráfagas de',
+    'No new readings for':'Sin lecturas nuevas desde hace', 'minutes. Check the logger and the station connection.':'minutos. Revise el registrador y la conexión de la estación.',
+    'Current observation day':'Día de observación actual', 'From':'Desde',
+    'to the latest reading. The observation day runs from 06:00 to 05:59 local time.':'hasta la última lectura. El día de observación va de 06:00 a 05:59, hora local.',
+    'Temperature: current and obs. day high/low':'Temperatura: actual y máx./mín. del día de obs.',
+    'Current':'Actual', 'High':'Máx.', 'Low':'Mín.', 'Mean':'Media', 'Current wind':'Viento actual', 'From the':'Del', ', gust':', ráfaga', 'gust':'ráfaga',
+    'Peak gust':'Ráfaga máxima', 'at':'a las', 'Precipitation':'Precipitación', 'readings since 06:00':'lecturas desde las 06:00',
+    'Current relative humidity':'Humedad relativa actual', 'Since 06:00:':'Desde las 06:00:', 'to':'a', '%, mean':'%, media', 'Current pressure':'Presión actual',
+    '12 hours':'12 horas', '24 hours':'24 horas', '72 hours':'72 horas', '6 hours':'6 horas', '7 days':'7 días', 'Season to date':'Temporada a la fecha',
+    'Previous obs. day':'Día de obs. anterior', 'Start':'Inicio', 'End':'Fin', 'Showing':'Mostrando',
+    'readings. The charts, wind rose, totals and table follow this range.':'lecturas. Los gráficos, la rosa de los vientos, los totales y la tabla siguen este rango.',
+    'Range temperature: high, mean and low':'Temperatura del rango: máxima, media y mínima', 'Range mean wind':'Viento medio del rango',
+    'Prevailing from the':'Predominante del', 'Range peak gust':'Ráfaga máxima del rango', 'Range precipitation':'Precipitación del rango',
+    'in flagged as doubtful':'in marcadas como dudosas', 'Range relative humidity':'Humedad relativa del rango', 'Needle: mean. Range':'Aguja: media. Rango',
+    'Range pressure':'Presión del rango', 'Needle: mean.':'Aguja: media.', 'mb, change':'mb, cambio',
+    'Wind rose':'Rosa de los vientos', 'Speed shown':'Velocidad mostrada', '10-minute average':'Promedio de 10 minutos', 'Gust':'Ráfaga',
+    'Selected range':'Rango seleccionado', ', calm':', calma', 'Whole range':'Todo el rango', 'Obs. day':'Día de obs.', 'Rose:':'Rosa:',
+    "Each petal's length is the share of time the wind blew from that direction.":'El largo de cada pétalo es la fracción del tiempo en que el viento sopló desde esa dirección.',
+    'Readings over time':'Lecturas en el tiempo', 'Temperature and dew point (°F)':'Temperatura y punto de rocío (°F)', 'Temperature':'Temperatura', 'Dew point':'Punto de rocío',
+    'Wind speed and direction (mph)':'Velocidad y dirección del viento (mph)', 'Arrows point the way the wind is blowing.':'Las flechas apuntan hacia donde sopla el viento.',
+    'Average and direction':'Promedio y dirección', 'Hourly precipitation (in)':'Precipitación por hora (in)', 'Pressure (mb)':'Presión (mb)', 'Pressure':'Presión',
+    'The charts show 12 hours:':'Los gráficos muestran 12 horas:', '. Slide to move through the selected range.':'. Deslice para recorrer el rango seleccionado.',
+    'Precipitation by observation day, selected range (in)':'Precipitación por día de observación, rango seleccionado (in)',
+    'Each bar is one observation day, 06:00 to 05:59 the next day local time, labelled with the date it starts. Days only partly inside the range count only that part.':
+      'Cada barra es un día de observación, de 06:00 a 05:59 del día siguiente, hora local, rotulado con la fecha en que comienza. Los días que quedan solo en parte dentro del rango cuentan solo esa parte.',
+    'Readings table':'Tabla de lecturas', 'Copy CSV':'Copiar CSV', 'Copy failed':'No se pudo copiar', 'Time':'Hora', 'Dew point °F':'Punto de rocío °F', 'Wind chill °F':'Sensación térmica °F',
+    'RH %':'HR %', 'Pressure mb':'Presión mb', 'Wind avg. mph':'Viento prom. mph', 'Gust mph':'Ráfaga mph', 'Precip. quality':'Calidad precip.', 'Source':'Fuente', 'Note':'Nota',
+    'WeatherLink logger':'Registrador WeatherLink', 'Site weather server':'Servidor meteorológico del sitio', 'Console download':'Descarga de la consola',
+    'valid':'válida', 'No precipitation':'Sin precipitación', 'No readings in this range':'Sin lecturas en este rango', 'No readings':'Sin lecturas',
+    'Could not update; showing the previous data.':'No se pudo actualizar; se muestran los datos anteriores.', 'Offline: showing the last saved data.':'Sin conexión: se muestran los últimos datos guardados.',
+    'The data could not be loaded. Please reload the page.':'No se pudieron cargar los datos. Vuelva a cargar la página.',
+    'Gauge tips with RH 52–75 %: probably snow melting in the funnel after the outage':'Pulsos del pluviómetro con HR 52–75 %: probablemente nieve derritiéndose en el embudo después del corte',
+    'Likely precipitation (T ≈ 0 °C, RH 96 %); possibly snow':'Probable precipitación (T ≈ 0 °C, HR 96 %); posiblemente nieve',
+    'Last record before the console outage (no data until 29 Oct 11:00)':'Último registro antes del corte de la consola (sin datos hasta el 29 oct 11:00)',
+    'First record after the console restart':'Primer registro después del reinicio de la consola', 'Partial record (console handled during the download)':'Registro parcial (consola manipulada durante la descarga)',
+    'About this data':'Acerca de estos datos',
+    "This is a sample dashboard with a fixed set of real readings from a Davis Vantage Pro weather station on a mountain access road, from 22 October to 8 December 2026. In live use, the dashboard reads the station's WeatherLink account every 5 minutes and updates on its own.":
+      'Este es un panel de muestra con un conjunto fijo de lecturas reales de una estación meteorológica Davis Vantage Pro en un camino de acceso de montaña, del 22 de octubre al 8 de diciembre de 2026. En uso real, el panel lee la cuenta WeatherLink de la estación cada 5 minutos y se actualiza solo.',
+    "Readings come from three sources: the live WeatherLink logger (every 15 minutes), the site's weather server (every 10 minutes, 2–17 November) and a console download (every 30 minutes, October). When two sources have the same time, the logger reading is used. Physically impossible values are left blank, including a station fault on 4 November.":
+      'Las lecturas provienen de tres fuentes: el registrador WeatherLink en vivo (cada 15 minutos), el servidor meteorológico del sitio (cada 10 minutos, 2–17 de noviembre) y una descarga de la consola (cada 30 minutos, octubre). Cuando dos fuentes tienen la misma hora, se usa la lectura del registrador. Los valores físicamente imposibles quedan en blanco, incluida una falla de la estación el 4 de noviembre.',
+    'Wind speed is the 10-minute average; gust is the maximum of the last 10 minutes (the 30-minute record maximum for console records). Calm means under 1 mph.':
+      'La velocidad del viento es el promedio de 10 minutos; la ráfaga es el máximo de los últimos 10 minutos (el máximo del registro de 30 minutos en los registros de la consola). Calma significa menos de 1 mph.',
+    'Precipitation for each reading is the rise in the station\'s daily rain total since the previous reading. The Davis gauge is unheated, so snow is recorded late, as it melts in the funnel. Readings flagged "doubtful" are included in totals and also shown separately.':
+      'La precipitación de cada lectura es el aumento del total diario de lluvia de la estación desde la lectura anterior. El pluviómetro Davis no es calefaccionado, por lo que la nieve se registra con retraso, a medida que se derrite en el embudo. Las lecturas marcadas como "dudosas" se incluyen en los totales y también se muestran por separado.',
+    'Charts and wind roses use 15-minute periods: logger readings as they arrive and older readings averaged into the same periods, with the peak gust and total rain for each. Wind roses weight each period by its length. The table lists every individual reading.':
+      'Los gráficos y las rosas de los vientos usan períodos de 15 minutos: las lecturas del registrador tal como llegan y las lecturas más antiguas promediadas en los mismos períodos, con la ráfaga máxima y la lluvia total de cada uno. Las rosas de los vientos ponderan cada período según su duración. La tabla muestra cada lectura individual.',
+    'The charts always show a 12-hour window; with a longer range, the slider and the ◀ ▶ arrows move that window. Totals and the table cover the whole range; the selected-range rose covers the period chosen on its bar (the whole range unless changed). Times are local. Quick ranges count back from the latest reading in the sample.':
+      'Los gráficos siempre muestran una ventana de 12 horas; con un rango más largo, el control deslizante y las flechas ◀ ▶ mueven esa ventana. Los totales y la tabla cubren todo el rango; la rosa del rango seleccionado cubre el período elegido en su barra (todo el rango, salvo que se cambie). Las horas son locales. Los rangos rápidos cuentan hacia atrás desde la última lectura de la muestra.',
+  };
+  // Text that contains numbers or names, translated by pattern
+  const RX = [
+    [/^Sample data: a fixed set of readings up to (.+) local time\.$/, 'Datos de muestra: un conjunto fijo de lecturas hasta el $1, hora local.'],
+    [/^Show (\d+) more rows$/, 'Mostrar $1 filas más'], [/^Copied (\d+) rows$/, 'Se copiaron $1 filas'], [/^ring (\d+)%$/, 'anillo $1 %'],
+    [/^Hour from (.+)$/, 'Hora desde $1'], [/^(.+) in flagged as doubtful$/, '$1 in marcadas como dudosas'],
+    [/^Direction: from the (\w+) \((.+)\)$/, (m, d, g) => `Dirección: del ${dir(d)} (${g})`],
+    [/^(Temperature|Dew point|Average and direction|Gust|Pressure|Precipitation): (.*)$/, (m, k, v) => `${TR[k]}: ${v}`],
+  ];
+  const tr = (raw) => {
+    const t = raw.replace(/\s+/g, ' ').trim(); if (!t) return null;
+    let out = TR[t] ?? (DIR[t] ? DIR[t] : null);
+    if (out == null) for (const [re, rep] of RX) if (re.test(t)) { out = t.replace(re, rep); break; }
+    if (out == null) return null;
+    const lead = raw.match(/^\s*/)[0], trail = raw.match(/\s*$/)[0];
+    return lead + out + trail;
+  };
+  // Screen-reader labels and tooltips: swap the English words
+  const ATTR = [[/Wind ([\d.,]+) mph from the (\w+)/g, (m, v, d) => `Viento ${v} mph del ${dir(d)}`], [/\bCurrent\b/g, 'Actual'], [/\bHigh\b/g, 'Máx.'], [/\bMean\b/g, 'Media'], [/\bLow\b/g, 'Mín.'],
+    [/^Range precipitation/, 'Precipitación del rango'], [/^Pressure/, 'Presión'], [/^Time range$/, 'Rango de tiempo'], [/^Range start$/, 'Inicio del rango'], [/^Range end$/, 'Fin del rango'],
+    [/^Speed shown in the wind rose$/, 'Velocidad mostrada en la rosa de los vientos'], [/^Wind rose showing the share of time by direction and speed band$/, 'Rosa de los vientos con la fracción del tiempo por dirección y rango de velocidad'],
+    [/^Period of the selected-range rose$/, 'Período de la rosa del rango seleccionado'], [/^Previous rose period$/, 'Período anterior de la rosa'], [/^Next rose period$/, 'Período siguiente de la rosa'],
+    [/^Wind speed bands$/, 'Rangos de velocidad del viento'], [/^Temperature and dew point over time, in degrees Fahrenheit$/, 'Temperatura y punto de rocío en el tiempo, en grados Fahrenheit'],
+    [/^Window 6 hours earlier$/, 'Ventana 6 horas antes'], [/^Window 6 hours later$/, 'Ventana 6 horas después'], [/^Wind speed, direction and gusts over time, in mph$/, 'Velocidad, dirección y ráfagas del viento en el tiempo, en mph'],
+    [/^Precipitation in millimetres$/, 'Precipitación'], [/^Barometric pressure over time, in millibars$/, 'Presión barométrica en el tiempo, en milibares'],
+    [/^Move the charts' 12-hour window within the selected range$/, 'Mover la ventana de 12 horas de los gráficos dentro del rango seleccionado']];
+  const trAttr = (v) => ATTR.reduce((s, [re, rep]) => s.replace(re, rep), v);
+  const fix = (root) => {
+    if (root.nodeType === 3) { if (!root.parentElement || /^(SCRIPT|STYLE)$/.test(root.parentElement.tagName)) return; const v = tr(root.nodeValue); if (v != null && v !== root.nodeValue) root.nodeValue = v; return; }
+    if (root.nodeType !== 1) return;
+    for (const a of ['aria-label', 'title']) { const v = root.getAttribute(a); if (v) { const n = trAttr(v); if (n !== v) root.setAttribute(a, n); } }
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    let n; while ((n = w.nextNode())) { if (n === root) continue; if (n.nodeType === 3) fix(n); else for (const a of ['aria-label', 'title']) { const v = n.getAttribute(a); if (v) { const x = trAttr(v); if (x !== v) n.setAttribute(a, x); } } }
+  };
+  fix(document.body);
+  new MutationObserver((ms) => ms.forEach((m) => {
+    if (m.type === 'characterData') fix(m.target);
+    else if (m.type === 'attributes') fix(m.target);
+    else m.addedNodes.forEach(fix);
+  })).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-label', 'title'] });
+})();
+
 // ---------- Helpers ----------
 const COLORS = ['var(--c0)', 'var(--c1)', 'var(--c2)'];
 const wx = (() => {
-  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const MONTHS = LANG === 'es' ? ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'] : ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const PTS = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
   const BINS = [[1,15,'1–15'],[15,25,'16–25'],[25,40,'26–40'],[40,Infinity,'40+']];
   const BAND_COLORS = ['#2e9e44', '#d62828', '#f08c00', '#000000'];
